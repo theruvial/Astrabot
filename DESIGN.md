@@ -469,7 +469,7 @@ Newest first. One dated entry per change (finished or in progress; say which, an
 
 - **What:** added `requirements.txt` (§5), from every third-party import in the tracked `.py` files plus what is only needed at run time (voice libraries, yt-dlp's `default` and `deno` extras, `imageio-ffmpeg`). Corrected §7.5 (JS runtime and FFmpeg on the host) and the `ha-agent` row in §9.
 - **Checked** with `pip install --dry-run` (nothing installed): on the host's `py -3.14` it would change nothing; with `--ignore-installed` it resolves (33 packages) and provides every third-party import except `ha_agent`. A fresh install gets newer versions than the host for some, including `davey` 0.2.0 (host 0.1.7) and yt-dlp. Not done: a real install into a clean environment, and a voice test.
-- **State:** committed on the branch, not merged.
+- **State:** merged into master and pushed 2026-11-29 at Thea's request.
 
 ### 2026-11-28 — Claude Code (Sonnet 5.5), Golurk Console left `ssh` processes running (branch `fix/console-orphan-ssh`)
 

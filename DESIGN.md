@@ -102,6 +102,7 @@ console_remote.py       watch-only remote feed of the console's panes (HTTP + We
 startConsole.bat        pulls repos, opens the console (the normal way to run everything)
 startBot.bat            plain launcher: pulls, starts absLogin, runs bot with crash restarts
 startBot.sh             empty (unused)
+requirements.txt        Python packages for the bot and the console (§5)
 cogs/
   audiobooks.py         cog: Discord embeds/buttons, /email_user, starts web UI + watchers
   audiobooks_db.py      SQLite layer for audiobooks.db (users, sessions, requests, migrations)
@@ -211,6 +212,7 @@ Known non-secret host values: guild `454792201633792001`, requests channel `1565
 
 - **Run everything with `startConsole.bat`** (pulls Astrabot and absLogin, opens the Golurk Console, §8). `startBot.bat` is the older plain launcher (pulls, starts absLogin in its own window, runs the bot with crash restarts). Use one, never both: each starts its own bot.
 - **Crash handling (both):** output appended to `logs\bot.log` (UTF-8); each start/stop with exit code in `logs\crashes.log`; restart after 10 s; stop after 5 crashes in a row; exit code 0 stops normally. The console also logs `logs\wiki.log`, `logs\absLogin.log`, `logs\classifier.log`.
+- **Python packages:** `py -3.14 -m pip install -r requirements.txt` (added 2026-11-29). Minimums are the host's versions of that day, upper limits only against new major versions; yt-dlp has none so it can be kept current. Voice is listed as `PyNaCl` and `davey`, **not** `discord.py[voice]`: discord.py 2.7.1 caps that extra at `PyNaCl<1.6` and the host runs 1.6.2 (`pip check` does not look at extras). `ha_agent` is left out on purpose: it is a local project (`pip install -e`, §7.10) and must never be installed from an index by name. A new third-party import needs a line there.
 - **Piped Python:** always `-u` and `PYTHONIOENCODING=utf-8`, or prints are buffered and emoji crash cp1252.
 - **Going live:** a push to `master` reaches the host when the self-updater pulls it (cogs only, §7.8) or on "Pull + Restart" / a relaunch. `bot.py`, `startup_cogs.py`, `config.py` and launcher changes need a full restart. `config.json` changes need a restart (or a cog reload for cog-specific keys).
 - The **Restart** buttons on the Site, Golurk-Agent and Portfolio panes in the console write the cog name to `logs\reload_cog.flag`; `cogs/moderation.py` polls it every 2 s and calls `reload_extension`. Reloading audiobooks re-runs `cog_load`, which clears and re-posts the requests channel.
@@ -309,7 +311,7 @@ Serves theruvial.com from `0.0.0.0:13384`. Read-only page, no commands, no auth.
 - `/play query [provider]`: URL or search. Providers: YouTube (default), YouTube Music, SoundCloud, Spotify. Search falls back across YouTube → YT Music → SoundCloud, trying up to 5 results each until one has a playable stream. Spotify track/album/playlist links are read with `spotipy` (needs `spotifyClientId/Secret`) and each track is searched on YouTube. Playlist links ask the requester (buttons) whether to queue the first video or the whole list.
 - Per-guild queue of `Track`s; `/skip`, `/queue`, `/nowplaying`, `/volume` (0–200%), `/pause`, `/resume`, `/stop`, `/leave`. Playback is `FFmpegPCMAudio` with reconnect options.
 - `TaskProgress` logs each command's stages with timings (`#N /play ...`).
-- yt-dlp helpers shared with clip: `ytdl_extract_sync` tries without cookies first, then with `cookies.txt` if present. `get_js_runtimes()` uses Deno if installed, else Node (the host has Node only). FFmpeg from PATH or `imageio_ffmpeg`.
+- yt-dlp helpers shared with clip: `ytdl_extract_sync` tries without cookies first, then with `cookies.txt` if present. `get_js_runtimes()` uses Deno (on PATH, else the `deno` pip package), else Node. FFmpeg from PATH or `imageio_ffmpeg`. On the host (2026-11-29) neither FFmpeg nor Deno is on PATH, so both come from pip packages; Node is also installed.
 - **YouTube cookies:** `scripts/export_youtube_cookies.py` copies only youtube.com/google.com cookies from a signed-in browser (Firefox by default) to `cookiesFile`, refusing if no login cookie is present, then does a test lookup. The file is read fresh on each lookup, so refreshing it needs no restart. Guide: `docs/YOUTUBE_COOKIES.md`. On 2026-11-17 ordinary videos resolved without cookies from the host IP; cookies matter for age-restricted videos and bot checks.
 - Not yet tested end to end in a voice channel after the 2026-11-17 changes.
 
@@ -397,7 +399,7 @@ Details: `docs/CONSOLE.md`.
 | `theruvial/AstraThought` (public) | SetFit task classifier service on `:13383`; data and model git-ignored | `C:\codingShit\AstraThought` (own venv) |
 | `egamI-rorriM/Aboard-the-Astra---Remake` | the game; wiki backend under `Tools/wiki/backend` | `C:\codingShit\Aboard-the-Astra-Wiki` |
 | `automated-librarian/` (in this repo) | Runs on `thea-ubuntu-server` as the user service `automated-librarian`. Files each `.torrent` as `Author/Series/Title`, adds it to Transmission, checks the downloaded file's tags, links multi-book packs into the library over SSH on the TrueNAS, asks Audiobookshelf to scan and match, and calls the bot's intake (`docs/LIBRARIAN_INTAKE.md`). Python 3.12, standard library only; secrets live in `~/.config/automated-librarian/env` on the server, never in the repo | `~/repos/Astrabot/automated-librarian` on the server (a clone of this repo; the service runs straight from it; update with `automated-librarian/update.sh`) |
-| `ha-agent` (local only, package `ha_agent`) | Home Assistant agent for Qwen via Ollama; the bot imports it as a library (§7.10). Python ≥3.11, aiohttp only | `C:\codingShit\ha-agent` (installed editable into `py -3.14`) |
+| `ha-agent` (local only, package `ha_agent`) | Home Assistant agent for Qwen via Ollama; the bot imports it as a library (§7.10). Python ≥3.11; its own `pyproject` brings its packages (on 2026-11-29: aiohttp, langchain, langchain-ollama, ddgs, truststore) | `C:\codingShit\ha-agent` (installed editable into `py -3.14`) |
 | `theruvial/theruvial` (public) | GitHub profile README and the CV the portfolio serves | edited via `gh api` |
 | `theruvial/Astrabot-old`, `AstraThought-old` (private) | pre-2026-11-11 histories (contain old secrets) | — |
 
@@ -450,7 +452,7 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 4. Decide whether ordinary requests-site accounts get a password or email link login.
 5. Webhook vs polling for self-update: awaiting Thea's choice; do not build.
 6. Golurk-Agent cog (§7.10). To go live, set `HA_TOKEN`, add `"golurk_agent"` to `"cogs"`, optionally set `golurk_agent.channel_id`, and restart. The legacy config still loads. After deploying the module rename, restart the bot to register the new extension path.
-7. Possible cleanups: tighten intents; add tests for music/clip/moderation; a `requirements.txt`; the old fallback `cogs/portfolio.html` still says "directed".
+7. Possible cleanups: tighten intents; add tests for music/clip/moderation; the old fallback `cogs/portfolio.html` still says "directed".
 8. Two bot "web UI listening" lines 16 s apart were seen in `logs/bot.log` on 2026-11-17 09:58; not investigated (possible double start or reload).
 9. Dragonwilds server build choice (newer 26419371 vs old 26161880) is open (see `docs/HANDOFF-2026-11-10.md`).
 10. **Librarian intake (branch `feature/watcher-intake`, 2026-11-20):** bot side built, tested and merged. **Host setup 2026-11-20:** `AUDIOBOOKS_INTAKE_SECRET` set as a Windows user environment variable (random 64 hex chars); the same value is in `codingShit/intakeSecret.txt` on the Drive (next to `absAPIKey.txt`, outside the repo) for the watcher to read; host `config.json` has `audiobooks.intake` enabled with `dry_run: false` (Thea, 2026-11-20). Windows Firewall rule "Astrabot watcher intake" added by Thea (inbound TCP 13385, remote 192.168.4.74 only; verified). **Live since 2026-11-20 09:37** (intake listening, dry run off; checked in `logs/bot.log` on 2026-11-21): the Ubuntu watcher (`automated-librarian/0.1`) made 23 `POST /intake/books` calls that day, none refused; 12 requests linked to torrents (In Progress, no email), and the library watcher then closed 30 requests, so all 42 rows were Fulfilled with none open. Nothing left to do here; keep an eye on `ambiguous` results in the log.
@@ -462,6 +464,12 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 ## 14. Change log
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
+
+### 2026-11-29 — Claude Code, requirements.txt (branch `chore/requirements-txt`)
+
+- **What:** added `requirements.txt` (§5), from every third-party import in the tracked `.py` files plus what is only needed at run time (voice libraries, yt-dlp's `default` and `deno` extras, `imageio-ffmpeg`). Corrected §7.5 (JS runtime and FFmpeg on the host) and the `ha-agent` row in §9.
+- **Checked** with `pip install --dry-run` (nothing installed): on the host's `py -3.14` it would change nothing; with `--ignore-installed` it resolves (33 packages) and provides every third-party import except `ha_agent`. A fresh install gets newer versions than the host for some, including `davey` 0.2.0 (host 0.1.7) and yt-dlp. Not done: a real install into a clean environment, and a voice test.
+- **State:** committed on the branch, not merged.
 
 ### 2026-11-28 — Claude Code (Sonnet 5.5), Golurk Console left `ssh` processes running (branch `fix/console-orphan-ssh`)
 

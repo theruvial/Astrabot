@@ -474,7 +474,7 @@ Newest first. One dated entry per change (finished or in progress; say which, an
 - **Merging, important:** any checkout that holds the tracked file loses it from disk when it merges or pulls this. On the host: copy `cogs/wiki.html` outside the repo, merge, copy it back, compare hashes.
 - **Not done:** older commits, already public, still contain the file. Removing it needs a history rewrite and force push; not asked for.
 - **Tested:** `test_wiki` with the file present: 6 passed. Without it: 5 passed, the content check skipped. Full suite without it: 531 run, 529 passed, 1 skipped, 1 failed (the `/stop` test in §11, failing before this branch). Not tested: `/wiki` in Discord.
-- **State:** on branch `docs/mit-license`, not merged or pushed.
+- **State:** merged into local master 2026-11-30 at Thea's request; not pushed.
 
 ### 2026-11-30 — Claude Code (Sonnet 5.5), MIT License (branch `docs/mit-license`)
 
@@ -483,7 +483,7 @@ Newest first. One dated entry per change (finished or in progress; say which, an
 - **Excluded:** `cogs/wiki.html` (the team's game wiki). The agent's call, to be confirmed by Thea; it is stated in the README so the MIT text stays unchanged. The exclusion does not change rights anyone may already have in that file. Everything else tracked is covered, including the bundled CV page `cogs/portfolio.html`.
 - **Checked:** the repo is public on GitHub and had no detected license. A text search found no third-party license headers, and no images, audio or fonts are tracked. That does not prove no code was copied from elsewhere.
 - **Open:** contributor agreement (§13 item 13). Documentation only; no tests run.
-- **State:** on branch `docs/mit-license`, not merged or pushed.
+- **State:** merged into local master 2026-11-30 at Thea's request; not pushed.
 
 ### 2026-11-29 — Claude Code, requirements.txt (branch `chore/requirements-txt`)
 

@@ -103,6 +103,7 @@ startConsole.bat        pulls repos, opens the console (the normal way to run ev
 startBot.bat            plain launcher: pulls, starts absLogin, runs bot with crash restarts
 startBot.sh             empty (unused)
 requirements.txt        Python packages for the bot and the console (§5)
+LICENSE                 MIT; does not cover cogs/wiki.html (README "License")
 cogs/
   audiobooks.py         cog: Discord embeds/buttons, /email_user, starts web UI + watchers
   audiobooks_db.py      SQLite layer for audiobooks.db (users, sessions, requests, migrations)
@@ -459,11 +460,22 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 11. **Request-time matching (decided 2026-11-20, not built):** when a request is made, look the book up in canonical metadata to fix title/author/series, and warn if it is already in Audiobookshelf or already requested. Series requests stay website-only: Thea said the Discord side is for her, so no Discord request command.
 12. **Automated Librarian code (merged into master 2026-11-21):** in the repo. Renamed from "audiobook watcher" on 2026-11-22 (folder, unit, config/state paths) and migrated on the server the same day: the clone is on `master`, the user service is `automated-librarian`, the old unit is gone. Leftover on the server, safe to delete: `~/.local/state/automated-librarian.empty-run` (already merged) and `plans/hash.tsv` in the state folder (test output, see the change log). The GitHub branch `feature/audiobook-watcher` can be deleted. Also open: author-spelling variants (`ccPenaranda` vs "Chloe C. Peñaranda") can create a duplicate author folder for staged books and many-author packs; the model's author for a whole pack is not cross-checked against the catalogue; Gemini's free tier returns 503 now and then (the librarian retries three times).
 
+13. **License contributors (branch `docs/mit-license`, 2026-11-30):** Steven Gin and Justin Wong have commits from 2020, and `git blame` still credited them with 66 and 60 lines on `a493ac2`. No agreement from them to the MIT License is recorded; Thea to confirm.
+
 ---
 
 ## 14. Change log
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
+
+### 2026-11-30 — Claude Code (Sonnet 5.5), MIT License (branch `docs/mit-license`)
+
+- **What:** Thea chose MIT. Added `LICENSE` (standard text, "2019-2026 Thea Arcadia and Astrabot contributors") and a README "License" section. Also corrected the README's setup step, which still said there was no requirements file.
+- **Thea's choice, for the record:** earlier in the same conversation Thea said they did not want the work sold or used in closed source. MIT allows both; this was pointed out before the file was added.
+- **Excluded:** `cogs/wiki.html` (the team's game wiki). The agent's call, to be confirmed by Thea; it is stated in the README so the MIT text stays unchanged. The exclusion does not change rights anyone may already have in that file. Everything else tracked is covered, including the bundled CV page `cogs/portfolio.html`.
+- **Checked:** the repo is public on GitHub and had no detected license. A text search found no third-party license headers, and no images, audio or fonts are tracked. That does not prove no code was copied from elsewhere.
+- **Open:** contributor agreement (§13 item 13). Documentation only; no tests run.
+- **State:** on branch `docs/mit-license`, not merged or pushed.
 
 ### 2026-11-29 — Claude Code, requirements.txt (branch `chore/requirements-txt`)
 

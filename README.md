@@ -63,7 +63,7 @@ These are mostly the original hand-written features. They're still in the repo b
 
 Astrabot is built for my own servers and home network, so it isn't plug-and-play, but here's how it runs:
 
-1. Install Python 3 and discord.py 2.x. There's no requirements file yet, so other cogs may ask for a package or two.
+1. Install Python 3, then the packages: `python -m pip install -r requirements.txt`. The comments in that file cover what it doesn't install, such as Golurk-Agent's `ha_agent`.
 2. Copy `config.example.json` to `config.json` and fill in your bot token and channel IDs. `config.json` holds live secrets and is never committed.
 3. Start everything with `startConsole.bat`, or just the bot with `startBot.bat` / `startBot.sh`.
 
@@ -80,3 +80,9 @@ The tests cover the tasks cog, audiobooks, the library and torrent watchers, sel
 ## Project notes
 
 [DESIGN.md](DESIGN.md) is the running record of how everything fits together, for me and for the AI agents that work on the bot. Agents start there ([AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md)).
+
+## License
+
+Astrabot is released under the [MIT License](LICENSE).
+
+One exception: the MIT License does not cover `cogs/wiki.html`. It is a bundled copy of the Aboard the Astra mechanics wiki, which is about my team's game, and it is not licensed for reuse.

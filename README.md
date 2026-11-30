@@ -31,7 +31,7 @@ Built with Python and discord.py 2.x, with SQLite for storage (PostgreSQL until 
 - Age-restricted videos need YouTube cookies: see [docs/YOUTUBE_COOKIES.md](docs/YOUTUBE_COOKIES.md).
 
 ### Aboard the Astra wiki
-- `/wiki` sends the mechanics wiki for the game my team is making, as a single HTML file. It fetches a fresh copy from the wiki backend using a shared secret, and falls back to a bundled copy if the backend is down.
+- `/wiki` sends the mechanics wiki for the game my team is making, as a single HTML file. It fetches a fresh copy from the wiki backend using a shared secret, and falls back to a local copy at `cogs/wiki.html` if the backend is down. That file isn't part of the repo.
 
 ### Self-update
 - Every 15 minutes the bot fetches from GitHub and hot-reloads only the cogs whose files changed, so most updates don't need a restart. `/check_updates` runs the check on demand.
@@ -85,4 +85,4 @@ The tests cover the tasks cog, audiobooks, the library and torrent watchers, sel
 
 Astrabot is released under the [MIT License](LICENSE).
 
-One exception: the MIT License does not cover `cogs/wiki.html`. It is a bundled copy of the Aboard the Astra mechanics wiki, which is about my team's game, and it is not licensed for reuse.
+One exception: older commits include `cogs/wiki.html`, a copy of the mechanics wiki for my team's game. The MIT License does not cover it, and it is not licensed for reuse.

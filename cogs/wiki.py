@@ -4,15 +4,17 @@ The wiki is a single self-contained HTML file, rebuilt by
 ``Tools/wiki/build_standalone.py`` in the Astra repo (CSS, JS and
 mechanics data inlined). This cog fetches the freshly regenerated
 file from the wiki backend on every ``/wiki`` run, and falls back
-to the bundled copy (``cogs/wiki.html``) when the backend cannot be
-reached.
+to a local copy (``cogs/wiki.html``) when the backend cannot be
+reached. That copy is untracked since 2026-11-30: it is the team's
+game wiki, kept out of the public MIT-licensed repo. A fresh clone
+has none, and then the command says so to the person who ran it.
 
 Backend access (Astrabot-only): the backend at ``WIKI_API_URL``
 (default ``http://127.0.0.1:13382``) requires the shared-secret
 header ``X-Astra-Wiki-Key`` on every request. Set ``WIKI_API_KEY``
 to the same value on the bot host and the backend host (env var,
 never committed). With no key configured, the cog just serves the
-bundled file.
+local file.
 """
 
 from __future__ import annotations

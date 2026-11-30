@@ -8,6 +8,8 @@ __pycache__/
 nohup.out
 config.json
 cookies.txt
+# The team's game wiki: /wiki's local fallback copy, not part of the public repo.
+cogs/wiki.html
 console.json
 logs/
 crash.log

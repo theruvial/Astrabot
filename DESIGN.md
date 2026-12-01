@@ -477,7 +477,7 @@ Newest first. One dated entry per change (finished or in progress; say which, an
 - **Why:** the entry below found no `laptop` alias. Thea confirmed the alias is now `Amethyst`.
 - **What:** with the console closed again (its own Close prompt, nothing left running), changed only `strata.ssh` in the live `console.json` from `laptop` to `Amethyst` (every other setting compared equal), and reopened it through Explorer at 09:32. §8 updated. No code changed.
 - **Checked:** before the change, `ssh -o BatchMode=yes Amethyst true` exited 0. After it, the tunnel to `Amethyst` and `strata.py monitor` were running about 40 s after the start, `http://127.0.0.1:18080/health` answered HTTP 200, `strata_tunnel.log` was empty, and the other services were running. **Not checked:** what the monitor pane shows on screen.
-- **State:** live. This entry is committed on `docs/wiki-tasks-on`, not merged or pushed.
+- **State:** live. Merged into master and pushed 2026-12-01 at Thea's request.
 
 ### 2026-12-01 — Claude Code (Sonnet 5.5), wiki task-list setting turned on, live (branch `docs/wiki-tasks-on`)
 
@@ -485,7 +485,7 @@ Newest first. One dated entry per change (finished or in progress; say which, an
 - **Checked:** the new list is byte-identical to the old one and counts 124 tasks; the old file is unchanged; `data/wiki_tasks_moved.json` names the new file. Ports 13382-13386 were listening; bot, absLogin, classifier, wiki backend and the librarian's `ssh` still had their starting PIDs 2 minutes later; the bot had an HTTPS connection open. That the backend uses the new file is inferred from the code (it starts only after the move is recorded). **Not tested:** the backend's API, `/task_*` in Discord, the pane's "Copied" note.
 - **Strata monitor did not come back:** `logs/strata_tunnel.log` says `Could not resolve hostname laptop`. The laptop answers on 192.168.4.29 port 22, but `~/.ssh/config` (changed 2026-12-01 07:08; this work did not edit it) has no `Host laptop` line. Inferred: the old console's tunnel predated that change, so the restart exposed it. The file was left alone. The pane's **Monitor** button retries.
 - **GitHub token, unconfirmed:** early starts in `logs/wiki.log` report a token as set. The saved user variable `GITHUB_TOKEN` is now empty, and a test launch through Explorer had no such variable. Whether the backend before or after this restart had a token was not checked (a log check was refused by the agent's permission mode). Inferred: without one, `/api/mechanics` serves its saved snapshot.
-- **State:** the live setting is on. This entry is committed on `docs/wiki-tasks-on`, not merged or pushed.
+- **State:** the live setting is on. Merged into master and pushed 2026-12-01 at Thea's request.
 
 ### 2026-12-01 — Claude Code (Sonnet 5.5), a fixed place for the wiki task list (branch `feature/wiki-tasks-location`)
 

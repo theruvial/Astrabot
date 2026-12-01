@@ -97,7 +97,8 @@ def watchdog(folder):
     made = {}
 
     def service(name):
-        return lambda emit: astra_console.Supervisor(emit, name, folder, SLEEPER, logs)
+        # *_ takes the settings some factories are also given (wiki_supervisor).
+        return lambda emit, *_: astra_console.Supervisor(emit, name, folder, SLEEPER, logs)
 
     real_bot = astra_console.BotSupervisor
     real_librarian = astra_console.LibrarianSupervisor

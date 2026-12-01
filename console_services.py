@@ -94,6 +94,11 @@ DEFAULT_CONFIG = {
     # one literal IP to listen on (blank = off). Leave token blank and set
     # GOLURK_REMOTE_TOKEN instead, so it stays out of this Drive-synced file.
     "remote": {"bind": "", "port": 13386, "token": ""},
+    # A fixed place for the wiki backend's task list, outside any checkout: a
+    # full path to a .json file, best kept off a synced drive. Blank leaves it
+    # in the wiki checkout. Read console_wiki.py before changing or clearing it
+    # once the list has moved.
+    "wiki": {"tasks_file": ""},
 }
 
 # Safe to put in the remote shell command: an SSH alias or address, a unit name.
@@ -185,6 +190,10 @@ def merge_config(user) -> dict:
     remote["token"] = str(remote["token"] or "").strip()
     remote["port"] = _int(remote["port"], DEFAULT_CONFIG["remote"]["port"])
     cfg["remote"] = remote
+    wiki = dict(DEFAULT_CONFIG["wiki"])
+    if isinstance(cfg["wiki"], dict):
+        wiki.update({k: str(v or "").strip() for k, v in cfg["wiki"].items() if k in wiki})
+    cfg["wiki"] = wiki
     cfg["startup_delay_seconds"] = max(0, _int(cfg["startup_delay_seconds"], 0))
     cfg["console_name"] = str(cfg["console_name"] or DEFAULT_CONSOLE_NAME)
     return cfg

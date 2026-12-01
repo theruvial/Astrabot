@@ -75,6 +75,37 @@ a game server is never ended without its stop commands). An added service can
 therefore still be running after a force-close. Check Task Manager before you
 start it again.
 
+## Where the wiki's task list lives
+
+By default the wiki backend keeps `tasks.json` inside its own checkout
+(`Tools\wiki\backend\data\`), so moving, re-cloning or cleaning that folder can
+lose the list. You can give it a fixed place of its own:
+
+1. **Close the console.** It rewrites `console.json` from memory when you collapse
+   a pane or save Settings, which would undo an edit made while it is open.
+2. Add to `console.json`, with a full path to a `.json` file, best kept off Google
+   Drive: `"wiki": {"tasks_file": "C:\\codingShit\\astra-wiki-data\\tasks.json"}`
+3. Open the console. The Wiki pane says `Copied the task list (N tasks) from ...`,
+   and `Task list: ...` on later starts.
+
+The old file is left where it was as a backup. It is **no longer updated**.
+
+The console notes the move in `data\wiki_tasks_moved.json`. After that it will not
+start the wiki backend if the setting is cleared, points somewhere else, or names a
+file that is missing, because the backend would then run on an old or empty list.
+The Wiki pane says which, and what to do. It also refuses a damaged list: the
+backend would read it as empty and overwrite it.
+
+- **To move the list again:** close the console, copy the current file to the new
+  place, change the setting, delete `data\wiki_tasks_moved.json`, open the console.
+- **To go back to the old place:** close the console, copy the current file over
+  the old one, clear the setting, delete `data\wiki_tasks_moved.json`.
+
+This applies to the backend the console starts. A backend started by hand needs
+`TASKS_PATH` set to the same file. The wiki repo's `generate_wiki.py` does not
+read the setting: it still looks for the list beside the backend, so after a move
+a rebuild would embed the old copy if it is still there.
+
 ## Remote feed (phone)
 
 The console can serve a watch-only feed of every pane for the phone app (no buttons:

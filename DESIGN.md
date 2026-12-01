@@ -98,6 +98,7 @@ console_settings.py     the console's Settings window
 console_terminal.py     embedded terminal for the console (ConPTY via pywinpty + pyte screen)
 console_strata.py       Strata runtime start/stop/restart for the console (plan-guarded); SSH tunnel for a remote server
 console_job.py          Windows job object: ends the console's own programs when its process ends
+console_wiki.py         where the wiki backend's task list lives; the guarded one-time move (§8)
 console_remote.py       watch-only remote feed of the console's panes (HTTP + WebSocket, docs/CONSOLE_REMOTE.md)
 startConsole.bat        pulls repos, opens the console (the normal way to run everything)
 startBot.bat            plain launcher: pulls, starts absLogin, runs bot with crash restarts
@@ -234,6 +235,7 @@ Known non-secret host values: guild `454792201633792001`, requests channel `1565
 | `data/portfolio_*` | portfolio | approved CV, pending CV, ETag, rendered page |
 | `Saved/*.mp3` | clip | saved clips |
 | `console.json` | console | window state, extra services |
+| wiki `tasks.json` | wiki backend (not this repo) | the team's task list. In the wiki checkout's `Tools/wiki/backend/data/` unless `wiki.tasks_file` moves it (§8); `data/wiki_tasks_moved.json` records a move |
 | `logs/` | launchers, console | logs, flags, `watchdog_restarts.json` |
 
 ---
@@ -370,7 +372,7 @@ The optional `approve_folder` chat callback displays the requested path, request
 
 ---
 
-## 8. Golurk Console (`astra_console.py`, `console_services.py`, `console_settings.py`, `console_terminal.py`, `console_strata.py`, `console_job.py`)
+## 8. Golurk Console (`astra_console.py`, `console_services.py`, `console_settings.py`, `console_terminal.py`, `console_strata.py`, `console_job.py`, `console_wiki.py`)
 
 Details: `docs/CONSOLE.md`.
 - Each pane's **Restart** button sits on its own header (since 2026-11-25); the top bar keeps only Watchdog, Pull + Restart and Settings.
@@ -383,6 +385,7 @@ Details: `docs/CONSOLE.md`.
 - The Automated Librarian pane does not run the librarian (it lives on the Ubuntu server): `LibrarianSupervisor` runs `ssh -o BatchMode=yes thea-server` with `systemctl --user is-active automated-librarian` then `journalctl --user -u automated-librarian -f -n 30` (`librarian_command` in `console_services.py`). It needs key login from this PC to the server (`~/.ssh/config` alias `thea-server`; works as of 2026-11-22). `console.json` `"librarian": {"host", "unit"}` changes it; a blank host turns it off; host and unit are checked against a strict pattern before going into the remote command. Its Restart button reconnects. Its reconnect policy is its own `_retry_delay`: 10, 20, 40 s ... capped at 5 min, never giving up (a lost connection is usually a reboot or a network blip; the base `Supervisor._retry_delay` hook was added for it). Not in the watchdog.
 - Settings adds extra services (program, PowerShell, batch; env, working folder, stop commands, start at login), saved in `console.json`; those can be removed. The Dragonwilds dedicated server (`C:\Servers\Dragonwilds`) is one.
 - "Pull + Restart" pulls Astrabot, absLogin and the wiki repo (not AstraThought; use the Classifier pane's Restart). Every start frees the service's port first.
+- **Wiki task list** (2026-12-01, branch `feature/wiki-tasks-location`; `console_wiki.py`, `WikiSupervisor`; user steps in `docs/CONSOLE.md`). The backend keeps `tasks.json` in its own checkout and reads a missing or damaged file as an empty list, which its next save then writes over the file. `console.json` `"wiki": {"tasks_file": "<full path>.json"}` (blank = off, the default) is passed to the backend as `TASKS_PATH`. On the first start the list is checked and copied there (in `_spawn`, after the port is cleared, so nothing is still writing it); the old file stays as a backup and goes stale. The move is recorded in `data/wiki_tasks_moved.json`. **Once recorded, the backend is started only against that file:** a cleared, changed or unusable setting, or a missing or damaged file, refuses the start (a `TaskListError`, shown like any program that cannot start, with how to fix it). Settings are read when the console opens, and it rewrites `console.json` from memory, so edit it with the console closed. Not covered: a backend started by hand (needs `TASKS_PATH`), and the wiki repo's `generate_wiki.py`, which still reads the list beside the backend.
 - Decisions panel: last 50 classifier decisions, refreshed on classifier log events, not polled.
 - Watchdog (on by default; `--no-watchdog`): if a service's watcher thread is dead on two checks 15 s apart (after a 2 min grace), it restarts the whole console, at most 3 times an hour (`logs/watchdog_restarts.json`), then gives up and alerts the owner via the flag file.
 - **Remote feed** (`console_remote.py`, protocol v1 in `docs/CONSOLE_REMOTE.md`, built 2026-11-25): watch-only HTTP `GET /status` and WebSocket `GET /ws?boot=&since=` for the phone app; pane states plus every pane's lines (500 per pane replayed, one `seq` per console run). Off unless `console.json` `"remote": {"bind", "port", "token"}` has one literal IP in `bind` (never `0.0.0.0`/`::`); the token comes from `GOLURK_REMOTE_TOKEN` (preferred, keeps it off the Drive) or `remote.token`, at least 32 characters, `Authorization: Bearer` only, constant-time compare, bare 401 otherwise. Why it is off (bad bind, short or missing token, address not on this PC) goes to the Bot pane. The console's line queue is a `TapQueue`, so every `(stream, line)`, also direct `lines.put` calls, reaches the hub from any thread; the server runs on its own thread and asyncio loop and never touches Tk; `__` streams and `strata` notes are never sent. Stopped in `on_close` and before a Watchdog relaunch. Port 13386; the firewall rule is Thea's to add.
@@ -398,7 +401,7 @@ Details: `docs/CONSOLE.md`.
 |---|---|---|
 | `theruvial/absLogin` (private, `main`) | Audiobookshelf signup at audio.theruvial.com/signup (`:13381`, stdlib). Creates `user` accounts (download on; upload/update/delete off). Needs `ABS_API_KEY` (admin). Invite code from its own `config.json` (`invite_code`, read every request; empty = closed; 20 bad codes / 10 min cap). Password change page verifies the current password. Usernames forced lowercase. | `G:\My Drive\codingShit\absLogin` |
 | `theruvial/AstraThought` (public) | SetFit task classifier service on `:13383`; data and model git-ignored | `C:\codingShit\AstraThought` (own venv) |
-| `egamI-rorriM/Aboard-the-Astra---Remake` | the game; wiki backend under `Tools/wiki/backend` | `C:\codingShit\Aboard-the-Astra-Wiki` |
+| `SteveGinGames/Aboard-the-Astra---Remake` (private; the host clone's remote still says `egamI-rorriM/...`, which GitHub resolves to it) | the game; wiki backend under `Tools/wiki/backend` | `C:\codingShit\Aboard-the-Astra-Wiki` |
 | `automated-librarian/` (in this repo) | Runs on `thea-ubuntu-server` as the user service `automated-librarian`. Files each `.torrent` as `Author/Series/Title`, adds it to Transmission, checks the downloaded file's tags, links multi-book packs into the library over SSH on the TrueNAS, asks Audiobookshelf to scan and match, and calls the bot's intake (`docs/LIBRARIAN_INTAKE.md`). Python 3.12, standard library only; secrets live in `~/.config/automated-librarian/env` on the server, never in the repo | `~/repos/Astrabot/automated-librarian` on the server (a clone of this repo; the service runs straight from it; update with `automated-librarian/update.sh`) |
 | `ha-agent` (local only, package `ha_agent`) | Home Assistant agent for Qwen via Ollama; the bot imports it as a library (§7.10). Python ≥3.11; its own `pyproject` brings its packages (on 2026-11-29: aiohttp, langchain, langchain-ollama, ddgs, truststore) | `C:\codingShit\ha-agent` (installed editable into `py -3.14`) |
 | `theruvial/theruvial` (public) | GitHub profile README and the CV the portfolio serves | edited via `gh api` |
@@ -425,7 +428,8 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 
 - Run from the repo root: `py -3.14 -m unittest discover -s tests` (526 tests on master after merging `feature/console-agent-pane`, 2026-11-28: 525 pass; `test_golurk_agent.StopTests.test_shared_slash_command_routes_to_agent_or_music` fails, as it did on 31ea6f7 before that merge). Modules importing `config` need a `config.json` in the working directory: in a fresh worktree, copy `config.example.json` to `config.json` (git-ignored).
 - `test_console_orphans` (Windows only, 2026-11-28) runs `tests/standin_console.py` as a separate process and force-kills it or trips its Watchdog. Everything it starts is a sleeping Python process with logs in a temp folder; the Watchdog case runs the real window, hidden, with port clearing and the relaunch stubbed. It does not touch a running console. On master after merging `fix/console-orphan-ssh` (2026-11-28): 531 tests, 530 pass, the same `/stop` failure.
-- Suites: `test_console_orphans`, `test_audiobooks`, `test_audiobooks_security`, `test_audiobook_torrents`, `test_audiobook_library`, `test_tasks`, `test_wiki`, `test_selfupdate`, `test_guild_commands`, `test_portfolio_cv`, `test_portfolio_render`, `test_portfolio_cog`, `test_astra_console`, `test_golurk_console`, `test_startup_cogs`, `test_export_youtube_cookies`, `test_golurk_agent`, `test_console_terminal`, `test_console_remote`.
+- On `feature/wiki-tasks-location` (2026-12-01, new suite `test_console_wiki`): 551 tests, 549 pass, 1 skipped (no local `cogs/wiki.html` in a worktree), and the same `/stop` failure.
+- Suites: `test_console_wiki`, `test_console_orphans`, `test_audiobooks`, `test_audiobooks_security`, `test_audiobook_torrents`, `test_audiobook_library`, `test_tasks`, `test_wiki`, `test_selfupdate`, `test_guild_commands`, `test_portfolio_cv`, `test_portfolio_render`, `test_portfolio_cog`, `test_astra_console`, `test_golurk_console`, `test_startup_cogs`, `test_export_youtube_cookies`, `test_golurk_agent`, `test_console_terminal`, `test_console_remote`.
 - The Automated Librarian has its own suites: `cd automated-librarian && python3 -m unittest discover -s tests` (46 tests, all passing on the Ubuntu server with Python 3.12 on 2026-11-21). The root run above does not collect them, and they have not been run on the Windows host.
 - No tests yet for `music.py`, `clip.py` (beyond imports), `moderation.py` or the legacy cogs.
 - `test_manual_restart_is_not_a_crash` used to fail with a 10 s join timeout and a PermissionError on `bot.log`: tearDown's `shutdown()` landed between the bot's spawn and `_proc` being set, leaving an orphan bot. Fixed in `astra_console.py`, not the test; `test_shutdown_during_a_start_leaves_no_orphan` forces that window every run.
@@ -467,6 +471,14 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 ## 14. Change log
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
+
+### 2026-12-01 — Claude Code (Sonnet 5.5), a fixed place for the wiki task list (branch `feature/wiki-tasks-location`)
+
+- **Why:** Thea wants wiki changes to stop touching the game repo's `main`, ideally with a separate wiki repo inside the game folder, and asked for the bot to be fixed so `tasks.json` is in the right place. In its checkout the list is left behind by a move and can be removed by cleaning the folder.
+- **What:** `console_wiki.py`, `WikiSupervisor`, the `console.json` `wiki.tasks_file` setting (off by default), `console.example.json`, `docs/CONSOLE.md`, §2, §6, §8, §11. `tests/standin_console.py`'s stand-in factories now accept the setting. §9 corrected: the game repo is `SteveGinGames/...`.
+- **Tested:** new `test_console_wiki` (20). Full suite: 551 run, 549 passed, 1 skipped, 1 failed (the `/stop` test in §11, failing before this branch). `WikiSupervisor` against a scratch copy of the real backend (wiki `034cd86a`) with made-up tasks, a spare port and a fake key: copy, add, restart, old file deleted, setting cleared (refused), damaged file (refused). The live list was only read: the check accepts it (124 tasks). **Not tested:** the real console window with the setting on, the live backend, `/task_*` in Discord.
+- **Nested wiki repo, tried only in scratch copies (nothing live changed):** a separate repo in `<game>/Wiki/`, ignored through the game's `.git/info/exclude`, left the game's status and commit unchanged when committed to, survived a game branch switch and `git clean -fdx` (`-ffdx` would remove it), and built with the default paths using a layout of `Wiki/tools` and `Wiki/site`. Unity was not run. No wiki repo has been created on GitHub.
+- **State:** on the branch; not merged or pushed. The live `console.json` has not been changed.
 
 ### 2026-11-30 — Claude Code (Sonnet 5.5), `cogs/wiki.html` untracked (branch `docs/mit-license`)
 

@@ -71,6 +71,7 @@ import console_job
 import console_remote
 import console_strata
 import console_terminal
+import console_wiki
 from console_services import (
     BUILTIN_CELLS,
     BUILTIN_TITLES,
@@ -708,9 +709,33 @@ def decision_summary(decision):
             f"{decision.get('trigger')} - {verdict}")
 
 
-def wiki_supervisor(emit):
-    return Supervisor(emit, "wiki", WIKI_BACKEND, [python_exe(), "-u", "server.py"],
-                      ROOT / "logs", ports=(WIKI_PORT,))
+class WikiSupervisor(Supervisor):
+    """The wiki backend, plus where its task list lives (console_wiki.py)."""
+
+    def __init__(self, emit, settings=None, backend=WIKI_BACKEND, command=None,
+                 log_dir=ROOT / "logs", record=ROOT / "data" / "wiki_tasks_moved.json",
+                 **kwargs):
+        if command is None:  # a custom command (the tests) never clears the real wiki port
+            kwargs.setdefault("ports", (WIKI_PORT,))
+            command = [python_exe(), "-u", "server.py"]
+        super().__init__(emit, "wiki", backend, command, log_dir, **kwargs)
+        self.settings = settings or {}
+        self.record = Path(record)
+
+    def _spawn(self, env):
+        # Here and not in _before_start: the port is cleared in between, so no
+        # backend is still writing the list while it is checked or copied.
+        previous = self.cwd / (env.get("TASKS_PATH") or Path("data") / "tasks.json")
+        target, note = console_wiki.prepare_task_list(self.settings, previous, self.record)
+        if note:
+            self._say(self.name, note)
+        if target is not None:
+            env = dict(env, TASKS_PATH=str(target))
+        return super()._spawn(env)
+
+
+def wiki_supervisor(emit, settings=None):
+    return WikiSupervisor(emit, settings)
 
 
 def abslogin_supervisor(emit):
@@ -802,7 +827,7 @@ def main():
                              style="Dark.Vertical.TScrollbar")
 
     supervisor = BotSupervisor(emit)
-    wiki = wiki_supervisor(emit)
+    wiki = wiki_supervisor(emit, cfg["wiki"])
     abs_login = abslogin_supervisor(emit)
     classifier = classifier_supervisor(emit)
     librarian_cmd = librarian_command(cfg["librarian"])

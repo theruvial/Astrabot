@@ -477,6 +477,10 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
 
+### 2026-12-05 — Codex (GPT-6), preserving the checkout's Discord command edit (branch `codex/console-cicd`)
+
+- Carried the host's local `bot.py` diff onto the deployment branch. The `/stop` command explicitly allows server channels, DMs, and private channels. Its handler logic is unchanged. Merge and rollout in progress.
+
 ### 2026-12-05 — Codex (GPT-6), guarded console deployments (branch `codex/console-cicd`)
 
 - Adapted GolurkChat's supervisor deployment from `theruvial/GolurkChat` at `8b6491b`. Astrabot's opt-in launcher verifies the exact Git snapshot locally, backs up runtime data after shutdown, and accepts or rolls back the revision based on console, Discord, and site startup.

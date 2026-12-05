@@ -18,11 +18,14 @@ startup_extensions = extensions_from_config(config)
 
 
 @app_commands.command(name="stop", description="Stop your Golurk-Agent requests.")
-async def stop(interaction: discord.Interaction):
+@app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
+async def stop(interaction: discord.Interaction) -> None:
     bot = interaction.client
     agent = bot.get_cog("Golurk-Agent")
+
     if agent is not None and await agent.stop_here(interaction):
         return
+
     await interaction.response.send_message("Stop is unavailable here.", ephemeral=True)
 
 

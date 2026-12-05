@@ -664,8 +664,9 @@ class Audiobooks(commands.Cog):
             await self._web_runner.setup()
             host = self.config.get("web_host", "127.0.0.1")
             port = int(self.config.get("web_port", 8080))
-            self._web_site = aio_web.TCPSite(self._web_runner, host, port)
-            await self._web_site.start()
+            site = aio_web.TCPSite(self._web_runner, host, port)
+            await site.start()
+            self._web_site = site
             log.info("Audiobook requests web UI listening on %s:%s", host, port)
         except Exception as exc:  # noqa: BLE001
             log.warning("Audiobook web UI could not start: %s", exc)

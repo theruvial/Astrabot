@@ -2,6 +2,7 @@
   "console_name": "Golurk Console",
   "startup_delay_seconds": 0,
   "collapsed": {},
+  "deployment": {"enabled": false, "backup_dir": ""},
   "wiki": {"tasks_file": ""},
   "services": [
     {

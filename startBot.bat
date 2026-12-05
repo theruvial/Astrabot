@@ -16,6 +16,11 @@ set "CRASHLOG=%LOGDIR%\crashes.log"
 set "BOTLOG=%LOGDIR%\bot.log"
 
 cd /d "%~dp0"
+py -3.14 console_deploy.py --check-standalone
+if errorlevel 1 (
+    echo Use startConsole.bat when guarded deployments are enabled.
+    exit /b 1
+)
 git pull -q
 git -C "G:\My Drive\codingShit\absLogin" pull -q
 REM absLogin needs ABS_API_KEY set (e.g. via setx) before this runs.

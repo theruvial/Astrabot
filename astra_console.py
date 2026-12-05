@@ -67,6 +67,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import console_deploy
 import console_job
 import console_remote
 import console_strata
@@ -303,6 +304,11 @@ class Supervisor:
             if problem:
                 self._say(self.name, f"{self.title} may keep running if the console "
                                      f"is force-closed: {problem}")
+                if os.environ.get(console_deploy.TRIAL_ENV) == "1":
+                    self._stop(proc)
+                    proc.wait()
+                    proc.stdout.close()
+                    return 1
         with self._lock:
             # shutdown() may have run between the spawn and here: it saw no
             # process to stop, so this one would be orphaned. Checked under
@@ -384,6 +390,9 @@ class BotSupervisor(Supervisor):
 
     def _before_start(self):
         self.flag.unlink(missing_ok=True)
+        session = console_deploy.session_path()
+        if session is not None and os.environ.get(console_deploy.TRIAL_ENV) == "1":
+            (session / "bot-ready").unlink(missing_ok=True)
 
     def _route(self, line, previous):
         return route_line(line, previous)
@@ -799,8 +808,16 @@ def main():
     remote_hub = console_remote.Hub()
     lines = console_remote.TapQueue(remote_hub.publish_item)
     cfg, cfg_note = load_console_config()
+    deploy_session = console_deploy.session_path()
+    trial = os.environ.get(console_deploy.TRIAL_ENV) == "1"
+    if cfg["deployment"]["enabled"] and deploy_session is None:
+        messagebox.showerror("Golurk Console", "Use startConsole.bat for guarded deployments.")
+        return 1
+    exit_code = 0
 
     root = tk.Tk()
+    if trial:
+        root.withdraw()
     root.title(cfg["console_name"])
     root.geometry("1400x900")
     root.configure(bg=bg)
@@ -839,6 +856,10 @@ def main():
         threading.Thread(target=work, daemon=True).start()
 
     def pull():
+        if deploy_session is not None:
+            (deploy_session / "check").touch()
+            emit("bot", "Deployment check queued. See logs/deployment.log for progress.")
+            return
         pull_button.configure(state="disabled")
 
         def work():
@@ -863,7 +884,7 @@ def main():
     # Each service's Restart sits on its own pane's header (2026-11-25); the
     # top bar keeps only what acts on the whole console.
     watchdog_button = button("Watchdog: Off", lambda: toggle_watchdog())
-    pull_button = button("Pull + Restart", pull)
+    pull_button = button("Check for Updates" if deploy_session else "Pull + Restart", pull)
     button("Settings", lambda: open_settings_window())
     status = tk.Label(bar, bg=topbar, fg=text_colour, font=("Segoe UI", 10))
     status.pack(side="right", padx=10, pady=10)
@@ -1669,9 +1690,6 @@ def main():
             return
         lines.put(("bot", f"[{datetime.now():%H:%M:%S}] Watchdog: lost {names}. "
                           "Stopping everything and restarting the console."))
-        stop_remote()  # clients get 1001 and the new console can take the port
-        if tunnel is not None:
-            tunnel.stop()  # frees the tunnel port for the new console
         try:
             with CRASH_LOG_LOCK, open(ROOT / "logs" / "crashes.log", "a",
                                       encoding="utf-8") as handle:
@@ -1679,6 +1697,13 @@ def main():
                              "restarting the console\n")
         except OSError:
             pass
+        if deploy_session is not None:
+            root.after(0, lambda: exit_console(
+                console_deploy.WATCHDOG_EXIT if stop_console() else 1))
+            return
+        stop_remote()  # clients get 1001 and the new console can take the port
+        if tunnel is not None:
+            tunnel.stop()  # frees the tunnel port for the new console
         for service in every_service():
             try:
                 service.shutdown()
@@ -1703,7 +1728,7 @@ def main():
         watchdog_button.configure(text="Watchdog: On" if watch["on"] else "Watchdog: Off")
 
     def watch_tick():
-        if watch["on"] and time.monotonic() - watch["started"] >= WATCH_GRACE_SECONDS:
+        if not trial and watch["on"] and time.monotonic() - watch["started"] >= WATCH_GRACE_SECONDS:
             watchdog.check()
         root.after(WATCH_INTERVAL_SECONDS * 1000, watch_tick)
 
@@ -1738,25 +1763,65 @@ def main():
                    "topbar": topbar, "secondary": secondary, "on_primary": on_primary}
         open_settings(root, colours, cfg, apply_settings)
 
+    def exit_console(code):
+        nonlocal exit_code
+        exit_code = code
+        root.destroy()
+
+    def stop_console():
+        for view in (popout["view"], strata_state["view"]):
+            if view is not None:
+                view.stop()
+        stopped = []
+
+        def stop(service):
+            service.shutdown()
+            proc = service._proc
+            if not service._thread.is_alive() and (proc is None or proc.poll() is not None):
+                stopped.append(service)
+
+        owned = every_service()
+        stoppers = [threading.Thread(target=stop, args=(service,), daemon=True)
+                    for service in owned]
+        for stopper in stoppers:
+            stopper.start()
+        for stopper in stoppers:
+            stopper.join(timeout=90)
+        stop_remote()
+        if tunnel is not None:
+            tunnel.stop()
+        return len(stopped) == len(owned)
+
     def on_close():
         if messagebox.askokcancel(cfg["console_name"],
                                   "Closing this window stops the bot, site, wiki, "
                                   "absLogin and classifier, and every service you "
                                   "added. Strata keeps running. Close?"):
-            for view in (popout["view"], strata_state["view"]):
-                if view is not None:
-                    view.stop()  # the monitor only; Strata keeps running
-            # In parallel: a service with a clean-stop command can take a while.
-            stoppers = [threading.Thread(target=s.shutdown, daemon=True)
-                        for s in every_service()]
-            for stopper in stoppers:
-                stopper.start()
-            for stopper in stoppers:
-                stopper.join(timeout=90)
-            stop_remote()
-            if tunnel is not None:
-                tunnel.stop()
-            root.destroy()
+            stop_console()
+            exit_console(0)
+
+    def deployment_tick():
+        nonlocal trial
+        if (deploy_session / "stop").exists():
+            exit_console(console_deploy.DEPLOY_EXIT if stop_console() else 1)
+            return
+        if trial:
+            ready = deploy_session / "ready"
+            try:
+                pid = (deploy_session / "bot-ready").read_text(encoding="ascii")
+            except OSError:
+                pid = ""
+            proc = supervisor._proc
+            if proc is not None and proc.poll() is None and pid == str(proc.pid):
+                ready.write_text(pid, encoding="ascii")
+            else:
+                ready.unlink(missing_ok=True)
+            if (deploy_session / "accepted").exists():
+                trial = False
+                os.environ.pop(console_deploy.TRIAL_ENV, None)
+                root.deiconify()
+                schedule_custom()
+        root.after(500, deployment_tick)
 
     root.protocol("WM_DELETE_WINDOW", on_close)
     supervisor.start()
@@ -1791,13 +1856,23 @@ def main():
             if service.autostart:
                 service.start()
 
-    root.after(cfg["startup_delay_seconds"] * 1000, start_custom)
+    def schedule_custom():
+        root.after(cfg["startup_delay_seconds"] * 1000, start_custom)
+
+    if not trial:
+        schedule_custom()
+    if deploy_session is not None:
+        root.after(500, deployment_tick)
     watch_tick()
     # On by default. --no-watchdog starts with it off (for debugging).
     if "--no-watchdog" not in sys.argv:
         toggle_watchdog()
     root.mainloop()
+    return exit_code
 
 
 if __name__ == "__main__":
-    main()
+    if console_deploy.session_path() is not None:
+        with console_deploy.deployment_lock(ROOT / "logs" / "console-active.lock"):
+            raise SystemExit(main())
+    raise SystemExit(main())

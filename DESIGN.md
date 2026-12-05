@@ -100,7 +100,8 @@ console_strata.py       Strata runtime start/stop/restart for the console (plan-
 console_job.py          Windows job object: ends the console's own programs when its process ends
 console_wiki.py         where the wiki backend's task list lives; the guarded one-time move (§8)
 console_remote.py       watch-only remote feed of the console's panes (HTTP + WebSocket, docs/CONSOLE_REMOTE.md)
-startConsole.bat        pulls repos, opens the console (the normal way to run everything)
+startConsole.bat        opens the console through its deployment launcher
+console_deploy.py       opt-in local verification, backup, startup checks and code rollback
 startBot.bat            plain launcher: pulls, starts absLogin, runs bot with crash restarts
 startBot.sh             empty (unused)
 requirements.txt        Python packages for the bot and the console (§5)
@@ -212,11 +213,11 @@ Known non-secret host values: guild `454792201633792001`, requests channel `1565
 
 ## 5. Host, launchers and deployment
 
-- **Run everything with `startConsole.bat`** (pulls Astrabot and absLogin, opens the Golurk Console, §8). `startBot.bat` is the older plain launcher (pulls, starts absLogin in its own window, runs the bot with crash restarts). Use one, never both: each starts its own bot.
+- **Run everything with `startConsole.bat`** (opens the checked-out console via `console_deploy.py`, §8). `startBot.bat` is the older plain launcher (pulls, starts absLogin in its own window, runs the bot with crash restarts). Use one, never both: each starts its own bot. The plain launcher is unavailable while guarded deployment is enabled.
 - **Crash handling (both):** output appended to `logs\bot.log` (UTF-8); each start/stop with exit code in `logs\crashes.log`; restart after 10 s; stop after 5 crashes in a row; exit code 0 stops normally. The console also logs `logs\wiki.log`, `logs\absLogin.log`, `logs\classifier.log`.
 - **Python packages:** `py -3.14 -m pip install -r requirements.txt` (added 2026-11-29). Minimums are the host's versions of that day, upper limits only against new major versions; yt-dlp has none so it can be kept current. Voice is listed as `PyNaCl` and `davey`, **not** `discord.py[voice]`: discord.py 2.7.1 caps that extra at `PyNaCl<1.6` and the host runs 1.6.2 (`pip check` does not look at extras). `ha_agent` is left out on purpose: it is a local project (`pip install -e`, §7.10) and must never be installed from an index by name. A new third-party import needs a line there.
 - **Piped Python:** always `-u` and `PYTHONIOENCODING=utf-8`, or prints are buffered and emoji crash cp1252.
-- **Going live:** a push to `master` reaches the host when the self-updater pulls it (cogs only, §7.8) or on "Pull + Restart" / a relaunch. `bot.py`, `startup_cogs.py`, `config.py` and launcher changes need a full restart. `config.json` changes need a restart (or a cog reload for cog-specific keys).
+- **Going live:** with guarded deployment enabled, the launcher checks `origin/master` and brings up the verified revision (§8). Otherwise the cog self-updater (§7.8) or **Pull + Restart** pulls changes. Opening the console starts the checked-out revision. Core and launcher changes require restarting the relevant processes. `config.json` changes need a restart (or a cog reload for cog-specific keys).
 - The **Restart** buttons on the Site, Golurk-Agent and Portfolio panes in the console write the cog name to `logs\reload_cog.flag`; `cogs/moderation.py` polls it every 2 s and calls `reload_extension`. Reloading audiobooks re-runs `cog_load`, which clears and re-posts the requests channel.
 - **Watchdog alerts:** the console writes `logs\watchdog_alert.flag`; moderation DMs the owner its text.
 - **Databases:** `audiobooks.db` (requests site) and `thi.db` (legacy) are untracked. Never switch branches in a way that would replace them; schema migrations back the file up first (`audiobooks.db.pre-*.bak`).
@@ -330,6 +331,8 @@ Serves theruvial.com from `0.0.0.0:13384`. Read-only page, no commands, no auth.
 
 ### 7.8 Self-update (`cogs/selfupdate.py`)
 
+With guarded console deployment enabled, the console owns Git updates. The cog's poll and Discord command leave the checkout to the launcher.
+
 Every 15 minutes (and `/check_updates`, admin): `git fetch origin <current branch>`, `git diff --name-only HEAD FETCH_HEAD`, map changed paths to loaded extensions (a cog's own `.py` plus `cogs/<name>_*.py` helpers). If a changed file has a local edit → `conflict_skip`. Otherwise `git pull --ff-only` and `reload_extension` per affected cog (atomic: a failed reload keeps the old code). It never reloads `bot.py`, `config.json`, non-`.py` files, or other repos. Webhook-triggered updates were discussed (Cloudflare Tunnel / Discord relay); **do not build one until Thea chooses**.
 
 ### 7.9 Legacy cogs (Thea, 2019–2021; off unless listed in `"cogs"`)
@@ -385,6 +388,7 @@ Details: `docs/CONSOLE.md`.
 - The Automated Librarian pane does not run the librarian (it lives on the Ubuntu server): `LibrarianSupervisor` runs `ssh -o BatchMode=yes thea-server` with `systemctl --user is-active automated-librarian` then `journalctl --user -u automated-librarian -f -n 30` (`librarian_command` in `console_services.py`). It needs key login from this PC to the server (`~/.ssh/config` alias `thea-server`; works as of 2026-11-22). `console.json` `"librarian": {"host", "unit"}` changes it; a blank host turns it off; host and unit are checked against a strict pattern before going into the remote command. Its Restart button reconnects. Its reconnect policy is its own `_retry_delay`: 10, 20, 40 s ... capped at 5 min, never giving up (a lost connection is usually a reboot or a network blip; the base `Supervisor._retry_delay` hook was added for it). Not in the watchdog.
 - Settings adds extra services (program, PowerShell, batch; env, working folder, stop commands, start at login), saved in `console.json`; those can be removed. The Dragonwilds dedicated server (`C:\Servers\Dragonwilds`) is one.
 - "Pull + Restart" pulls Astrabot, absLogin and the wiki repo (not AstraThought; use the Classifier pane's Restart). Every start frees the service's port first.
+- **Guarded deployment** is opt-in through `console.json`: `"deployment": {"enabled": true, "backup_dir": "<absolute folder outside the checkout>"}`. The parent launcher checks `origin/master` each minute, or on **Check for Updates**. A clean `master`, an exact fast-forward commit, unchanged deployment control files and dependencies, and successful compilation and offline tests in a Git snapshot are required. After the console stops, the launcher writes and verifies an external ZIP of Astrabot's mutable data (no configuration, cookies or sibling services' data). It checks that the candidate console stays responsive, the bot reaches Discord with every configured cog loaded, and the configured sites start. It retains three archives after acceptance and rolls back only code after a failed or interrupted deployment, suppressing retries of that commit. Added services wait until acceptance. See `docs/CONSOLE.md` and `logs/deployment.log`.
 - **Wiki task list** (2026-12-01, branch `feature/wiki-tasks-location`; `console_wiki.py`, `WikiSupervisor`; user steps in `docs/CONSOLE.md`). The backend keeps `tasks.json` in its own checkout and reads a missing or damaged file as an empty list, which its next save then writes over the file. `console.json` `"wiki": {"tasks_file": "<full path>.json"}` (blank = off, the default) is passed to the backend as `TASKS_PATH`. On the first start the list is checked and copied there (in `_spawn`, after the port is cleared, so nothing is still writing it); the old file stays as a backup and goes stale. The move is recorded in `data/wiki_tasks_moved.json`. **Once recorded, the backend is started only against that file:** a cleared, changed or unusable setting, or a missing or damaged file, refuses the start (a `TaskListError`, shown like any program that cannot start, with how to fix it). Settings are read when the console opens, and it rewrites `console.json` from memory, so edit it with the console closed. Not covered: a backend started by hand (needs `TASKS_PATH`), and the wiki repo's `generate_wiki.py`, which still reads the list beside the backend. **On Thea's PC the setting is on since 2026-12-01:** the live list is `C:\codingShit\astra-wiki-data\tasks.json`, and the file beside the backend is a backup that no longer updates.
 - Decisions panel: last 50 classifier decisions, refreshed on classifier log events, not polled.
 - Watchdog (on by default; `--no-watchdog`): if a service's watcher thread is dead on two checks 15 s apart (after a 2 min grace), it restarts the whole console, at most 3 times an hour (`logs/watchdog_restarts.json`), then gives up and alerts the owner via the flag file.
@@ -429,6 +433,7 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 - Run from the repo root: `py -3.14 -m unittest discover -s tests` (526 tests on master after merging `feature/console-agent-pane`, 2026-11-28: 525 pass; `test_golurk_agent.StopTests.test_shared_slash_command_routes_to_agent_or_music` fails, as it did on 31ea6f7 before that merge). Modules importing `config` need a `config.json` in the working directory: in a fresh worktree, copy `config.example.json` to `config.json` (git-ignored).
 - `test_console_orphans` (Windows only, 2026-11-28) runs `tests/standin_console.py` as a separate process and force-kills it or trips its Watchdog. Everything it starts is a sleeping Python process with logs in a temp folder; the Watchdog case runs the real window, hidden, with port clearing and the relaunch stubbed. It does not touch a running console. On master after merging `fix/console-orphan-ssh` (2026-11-28): 531 tests, 530 pass, the same `/stop` failure.
 - With `feature/wiki-tasks-location` (merged 2026-12-01, new suite `test_console_wiki`), run in its worktree before the merge: 551 tests, 549 pass, 1 skipped (no local `cogs/wiki.html` there), and the same `/stop` failure.
+- `test_console_deploy` covers exact-revision verification, the clean checkout and backup gates, Windows process readiness, and rollback using scratch Git repos.
 - Suites: `test_console_wiki`, `test_console_orphans`, `test_audiobooks`, `test_audiobooks_security`, `test_audiobook_torrents`, `test_audiobook_library`, `test_tasks`, `test_wiki`, `test_selfupdate`, `test_guild_commands`, `test_portfolio_cv`, `test_portfolio_render`, `test_portfolio_cog`, `test_astra_console`, `test_golurk_console`, `test_startup_cogs`, `test_export_youtube_cookies`, `test_golurk_agent`, `test_console_terminal`, `test_console_remote`.
 - The Automated Librarian has its own suites: `cd automated-librarian && python3 -m unittest discover -s tests` (46 tests, all passing on the Ubuntu server with Python 3.12 on 2026-11-21). The root run above does not collect them, and they have not been run on the Windows host.
 - No tests yet for `music.py`, `clip.py` (beyond imports), `moderation.py` or the legacy cogs.
@@ -455,7 +460,7 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 2. Test `/play` and `/clip` in a voice channel with the new cookies, including an age-restricted video.
 3. Confirm bot token reset and ABS API key rotation.
 4. Decide whether ordinary requests-site accounts get a password or email link login.
-5. Webhook vs polling for self-update: awaiting Thea's choice; do not build.
+5. Guarded console deployments use polling (§8). No webhook has been built.
 6. Golurk-Agent cog (§7.10). To go live, set `HA_TOKEN`, add `"golurk_agent"` to `"cogs"`, optionally set `golurk_agent.channel_id`, and restart. The legacy config still loads. After deploying the module rename, restart the bot to register the new extension path.
 7. Possible cleanups: tighten intents; add tests for music/clip/moderation; the old fallback `cogs/portfolio.html` still says "directed".
 8. Two bot "web UI listening" lines 16 s apart were seen in `logs/bot.log` on 2026-11-17 09:58; not investigated (possible double start or reload).
@@ -471,6 +476,12 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 ## 14. Change log
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
+
+### 2026-12-05 — Codex (GPT-6), guarded console deployments (branch `codex/console-cicd`)
+
+- Adapted GolurkChat's supervisor deployment from `theruvial/GolurkChat` at `8b6491b`. Astrabot's opt-in launcher verifies the exact Git snapshot locally, backs up runtime data after shutdown, and accepts or rolls back the revision based on console, Discord, and site startup.
+- Tests: all seven deployment regression tests and the actual preflight on the feature Git snapshot passed. Rollback was exercised against temporary repositories and startup readiness with stand-in processes. The isolated full suite ran 558 tests: 554 passed, the untracked wiki HTML check was skipped, and the same three Golurk-Agent tests failed on both this feature and `master` (token and mode behavior without the companion package, and the known `/stop` routing failure). Live Discord startup and production rollback remain unverified.
+- State: implemented in the feature worktree. The live console, checkout and host configuration were not edited. First enablement requires a clean tracked `master` checkout; the existing local `bot.py` edit is still present.
 
 ### 2026-12-01 — Claude Code (Sonnet 5.5), Strata tunnel moved to the `Amethyst` SSH alias, live (branch `docs/wiki-tasks-on`)
 

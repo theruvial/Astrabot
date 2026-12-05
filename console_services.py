@@ -69,6 +69,7 @@ DEFAULT_CONSOLE_NAME = "Golurk Console"
 
 DEFAULT_CONFIG = {
     "console_name": DEFAULT_CONSOLE_NAME,
+    "deployment": {"enabled": False, "backup_dir": ""},
     # Wait this long after the console opens before starting the extra services.
     "startup_delay_seconds": 0,
     # Pane key -> True when that pane is collapsed (remembered between runs).
@@ -171,6 +172,11 @@ def merge_config(user) -> dict:
         seen.add(spec["name"])
     if not isinstance(cfg["collapsed"], dict):
         cfg["collapsed"] = {}
+    deployment = cfg["deployment"] if isinstance(cfg["deployment"], dict) else {}
+    cfg["deployment"] = {
+        "enabled": deployment.get("enabled") is True,
+        "backup_dir": str(deployment.get("backup_dir") or "").strip(),
+    }
     librarian = dict(DEFAULT_CONFIG["librarian"])
     if isinstance(cfg["librarian"], dict):
         librarian.update({k: str(v or "").strip() for k, v in cfg["librarian"].items()

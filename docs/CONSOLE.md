@@ -168,3 +168,41 @@ page before relying on it):
 
 Guides: <https://hub.tcno.co/games/dragonwilds/dedicated_server/> and
 <https://xgamingserver.com/docs/runescape-dragonwilds/configure-your-server>.
+## Guarded Astrabot deployments
+
+Start through `startConsole.bat`. With the console closed, enable the launcher in
+the ignored `console.json` and choose a private, writable folder outside the
+Astrabot checkout.
+
+```json
+"deployment": {
+  "enabled": true,
+  "backup_dir": "C:\\AstrabotBackups"
+}
+```
+
+The launcher checks `origin/master` every 60 seconds. **Check for Updates** queues
+the same check immediately. The checkout must be on `master`, have a clean tracked
+tree, and be able to fast-forward. Changes to requirements or the launcher and its
+control files require a manual deployment. The launcher verifies the exact commit
+in a temporary Git snapshot with example config, Python compilation, and selected
+offline unit suites. It uses the host's Python installation and its dependencies.
+
+After verification passes, the console stops its services. The launcher writes
+and verifies a ZIP of Astrabot's databases, task and portfolio data, and saved
+clips, then fast-forwards. The new console must stay responsive and its bot must
+load every configured cog, start each configured Astrabot site, and reach Discord
+readiness. The launcher waits up to 180 seconds and holds added services until
+acceptance. It keeps the three newest
+backups after acceptance. A failed or interrupted trial restores the earlier Git
+revision and blocks retries of the rejected commit. Restore data from the ZIP
+manually if needed. Configuration files, cookies, and data owned by sibling
+services are outside the backup. If a backup fails, the previous version reopens
+and the launcher waits an hour before trying automatically. **Check for Updates**
+can retry immediately.
+
+Deployment results are in `logs/deployment.log`. While this mode is enabled,
+the console owns Astrabot updates, including updates previously made by the
+bot's self-update cog. absLogin and the wiki retain their own deployment paths.
+With guarded deployment off, **Pull + Restart** still pulls the three repos.
+Opening the console through the batch file starts from the checked-out code.

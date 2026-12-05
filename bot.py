@@ -7,6 +7,7 @@ import os
 import sqlite3
 import certifi
 from config import config
+from console_deploy import signal_bot_ready
 from startup_cogs import extensions_from_config
 
 os.environ.setdefault("SSL_CERT_FILE", certifi.where())
@@ -167,6 +168,10 @@ class Astrabot(commands.Bot):
         )
         print(f"Logged in as {self.user.name} (ID: {self.user.id})")
         print("-" * 23)
+        sites = (self.get_cog(name) for name in ("Audiobooks", "Portfolio"))
+        if (all(extension in self.extensions for extension in startup_extensions)
+                and all(cog._web_site is not None for cog in sites if cog is not None)):
+            signal_bot_ready()
 
     async def close(self):
         if self.db:

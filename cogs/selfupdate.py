@@ -193,6 +193,8 @@ class SelfUpdate(commands.Cog):
         ``pull_failed``, ``updated``, ``nothing_to_reload``.
         Nothing is pulled or reloaded unless a loaded cog changed.
         """
+        if os.environ.get("ASTRABOT_CONSOLE_SESSION"):
+            return set(), "console_managed"
         if not (self.repo_root / ".git").exists():
             return set(), "no_repo"
         branch = await self._current_branch()
@@ -251,6 +253,9 @@ class SelfUpdate(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def cog_load(self) -> None:
+        if os.environ.get("ASTRABOT_CONSOLE_SESSION"):
+            log.info("Git updates are managed by the Golurk Console.")
+            return
         if not self.enabled:
             log.info("Self-update disabled by config; loop not started.")
             return
@@ -297,6 +302,7 @@ class SelfUpdate(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         reloaded, status = await self.check_and_update()
         messages = {
+            "console_managed": "Git updates are managed by the Golurk Console.",
             "no_repo": "This bot is not running from a git checkout, so self-update is unavailable.",
             "no_branch": "Could not determine the current git branch.",
             "fetch_failed": "Could not fetch from GitHub -- check the bot host's git/remote setup.",

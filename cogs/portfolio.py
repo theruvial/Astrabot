@@ -410,8 +410,9 @@ class Portfolio(commands.Cog):
             await self._web_runner.setup()
             host = self.config.get("web_host", DEFAULT_HOST)
             port = int(self.config.get("web_port", DEFAULT_PORT))
-            self._web_site = aio_web.TCPSite(self._web_runner, host, port)
-            await self._web_site.start()
+            site = aio_web.TCPSite(self._web_runner, host, port)
+            await site.start()
+            self._web_site = site
             log.info("Portfolio web UI listening on %s:%s", host, port)
         except Exception as exc:  # noqa: BLE001
             log.warning("Portfolio web UI could not start: %s", exc)

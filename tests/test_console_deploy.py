@@ -1,8 +1,10 @@
+import ast
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 import zipfile
 from pathlib import Path
@@ -10,6 +12,8 @@ from unittest.mock import patch
 
 import console_deploy as deploy
 from console_services import build_saved_config
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class DeploymentTests(unittest.TestCase):
@@ -134,3 +138,81 @@ class DeploymentTests(unittest.TestCase):
         with subprocess.Popen([sys.executable, "-c", "raise SystemExit(1)"]) as child:
             child.wait()
             self.assertFalse(launcher.validate_trial(child, session))
+
+    def test_unconfirmed_stop_rejects_the_candidate_and_relaunches_the_old_console(self):
+        """2026-12-08: a console whose stop failed (exit 1, not DEPLOY_EXIT) left
+        the launcher to return, so the bot stayed down and the next start
+        tried the same candidate again about 80 s later."""
+        previous, candidate = "1" * 40, "2" * 40
+        launcher = deploy.Launcher(self.root, self.backups, [])
+        launcher.logs.mkdir()
+        launches = []
+        asked = []
+
+        def find(_root, rejected):
+            asked.append(rejected)
+            return None if rejected == candidate else (previous, candidate)
+
+        def launch(session, trial):
+            launches.append(trial)
+            if len(launches) == 1:  # the stop request arrives; the stop then fails
+                script = ("import pathlib, sys, time\n"
+                          "stop = pathlib.Path(sys.argv[1]) / 'stop'\n"
+                          "while not stop.exists():\n    time.sleep(0.05)\n"
+                          "raise SystemExit(1)\n")
+            else:  # the relaunched console runs long enough to be polled, then Thea closes it
+                script = "import time; time.sleep(0.5)"
+            return subprocess.Popen([sys.executable, "-c", script, str(session)])
+
+        with patch.object(deploy, "POLL_SECONDS", 0.05), \
+                patch.object(deploy, "find_candidate", side_effect=find), \
+                patch.object(deploy, "verify_candidate"), \
+                patch.object(launcher, "launch", side_effect=launch):
+            launcher.run()
+        self.assertEqual(launches, [False, False])
+        self.assertEqual(launcher.state["rejected"], candidate)
+        self.assertEqual(asked[-1], candidate)
+        self.assertIn("did not confirm", (launcher.logs / "deployment.log").read_text())
+
+
+class ConsoleStandardHandleTests(unittest.TestCase):
+    """2026-12-08: the console runs under pythonw, which has no standard input.
+    Started through the launcher its stdin handle was not usable, so every
+    subprocess.run without stdin= died with WinError 6 and no service could be
+    stopped (the update then left the console down)."""
+
+    @unittest.skipUnless(os.name == "nt", "Windows standard handles")
+    def test_stopping_a_program_works_with_an_unusable_inherited_stdin(self):
+        script = textwrap.dedent(f"""
+            import ctypes, subprocess, sys
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
+            assert kernel.SetStdHandle(wintypes.DWORD(-10 & 0xFFFFFFFF), 0x7777)
+            sys.path.insert(0, {str(ROOT)!r})
+            import astra_console
+            child = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            astra_console.Supervisor._kill(child)
+            astra_console.kill_listeners(())
+            assert child.poll() is not None, "the program is still running"
+        """)
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                                text=True, timeout=120, stdin=subprocess.DEVNULL)
+        self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+
+    def test_every_console_subprocess_call_sets_stdin(self):
+        """Not only the stop path: any call that inherits stdin can fail the same way."""
+        offenders = []
+        for name in ("astra_console.py", "console_deploy.py", "console_strata.py"):
+            tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "subprocess"
+                        and node.func.attr in {"run", "Popen", "call", "check_call",
+                                               "check_output"}
+                        and "stdin" not in {kw.arg for kw in node.keywords}):
+                    offenders.append(f"{name}:{node.lineno} subprocess.{node.func.attr}")
+        self.assertEqual(offenders, [])

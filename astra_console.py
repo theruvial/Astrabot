@@ -241,9 +241,13 @@ class Supervisor:
     @staticmethod
     def _kill(proc):
         # /T also ends anything the bot spawned, which would otherwise
-        # hold the output pipe open and stall the restart.
+        # hold the output pipe open and stall the restart. stdin is set on
+        # every call in this file: under pythonw (no console) the inherited
+        # one can be unusable, and the call then dies with WinError 6
+        # (2026-12-08, it stopped every update; see DESIGN.md section 8).
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                       capture_output=True, creationflags=NO_WINDOW)
+                       capture_output=True, stdin=subprocess.DEVNULL,
+                       creationflags=NO_WINDOW)
         if proc.poll() is None:
             proc.kill()
 
@@ -429,7 +433,7 @@ class BotSupervisor(Supervisor):
         for name, cwd, command in repos:
             result = subprocess.run(command, cwd=cwd, capture_output=True, text=True,
                                     encoding="utf-8", errors="replace",
-                                    creationflags=NO_WINDOW)
+                                    stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             self._say("bot", f"{name} pull: " + (result.stdout + result.stderr).strip())
             ok = ok and result.returncode == 0
         self._say("bot", "Pull finished." if ok
@@ -620,11 +624,12 @@ def kill_listeners(ports):
     Never touches this console's own process.
     """
     result = subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
-                            creationflags=NO_WINDOW)
+                            stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     pids = [pid for pid in listening_pids(result.stdout, ports) if pid != os.getpid()]
     for pid in pids:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
-                       capture_output=True, creationflags=NO_WINDOW)
+                       capture_output=True, stdin=subprocess.DEVNULL,
+                       creationflags=NO_WINDOW)
     return pids
 
 
@@ -1714,6 +1719,7 @@ def main():
         except Exception:
             pass
         subprocess.Popen(relaunch_command(), cwd=ROOT, shell=False,
+                         stdin=subprocess.DEVNULL,
                          creationflags=NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0),
                          close_fds=True)
         root.after(0, root.destroy)

@@ -77,10 +77,12 @@ def deployment_lock(path):
 
 
 def git(root, *args):
+    # stdin is set on every call here, and on the console it starts: under
+    # pythonw the inherited one can be unusable (WinError 6, 2026-12-08).
     return subprocess.run(
         ["git", *args], cwd=root, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW,
-        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+        stdin=subprocess.DEVNULL, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
     )
 
 
@@ -136,7 +138,8 @@ def verify_candidate(root, revision):
             executable = executable.with_name("python.exe")
         for args in commands:
             result = subprocess.run([str(executable), *args], cwd=folder, env=env,
-                                    capture_output=True, timeout=180, creationflags=NO_WINDOW)
+                                    capture_output=True, timeout=180, stdin=subprocess.DEVNULL,
+                                    creationflags=NO_WINDOW)
             if result.returncode or (args[1] == "unittest" and b"Ran 0 tests" in result.stderr):
                 raise DeploymentError(f"Candidate verification failed ({args[-1]}).")
 
@@ -212,6 +215,9 @@ class Launcher:
         self.state_path = self.logs / "deployment-state.json"
         self.state = {}
         self.retry_at = 0
+        # Set by watch() when the console exited without confirming a stop it
+        # was asked for: run() then starts the old code again.
+        self.relaunch = False
 
     def log(self, message):
         with (self.logs / "deployment.log").open("a", encoding="utf-8") as file:
@@ -247,7 +253,7 @@ class Launcher:
     def launch(self, session, trial):
         env = dict(os.environ, **{SESSION_ENV: str(session), TRIAL_ENV: str(int(trial))})
         return subprocess.Popen([sys.executable, str(self.root / "astra_console.py"), *self.flags],
-                                cwd=self.root, env=env)
+                                cwd=self.root, env=env, stdin=subprocess.DEVNULL)
 
     def watch(self, process, session):
         next_check = max(time.monotonic() + POLL_SECONDS, self.retry_at)
@@ -280,7 +286,13 @@ class Launcher:
                 if result == DEPLOY_EXIT:
                     return candidate
                 if result:
-                    self.log("The console did not confirm a clean shutdown. Update aborted.")
+                    # 2026-12-08: this used to end the launcher, leaving the bot down, and
+                    # the same candidate was tried again at the next start. Reject it and
+                    # start the old console again.
+                    self.save(rejected=candidate[1])
+                    self.relaunch = True
+                    self.log("The console did not confirm a clean shutdown. Update aborted. "
+                             "This candidate will not be tried again; restarting the console.")
                 return None
             time.sleep(0.5)
         return None
@@ -343,7 +355,8 @@ class Launcher:
                         self.log("Could not prune old deployment backups.")
                 candidate = self.watch(process, session)
                 if candidate is None:
-                    if process.returncode == WATCHDOG_EXIT:
+                    if process.returncode == WATCHDOG_EXIT or self.relaunch:
+                        self.relaunch = False
                         trial = False
                         continue
                     return
@@ -367,7 +380,8 @@ def main():
         return int(settings["enabled"] or bool(note))
     flags = sys.argv[1:]
     if not settings["enabled"] and not (ROOT / "logs" / "deployment-state.json").exists():
-        return subprocess.call([sys.executable, str(ROOT / "astra_console.py"), *flags], cwd=ROOT)
+        return subprocess.call([sys.executable, str(ROOT / "astra_console.py"), *flags],
+                               cwd=ROOT, stdin=subprocess.DEVNULL)
     launcher = Launcher(ROOT, None, flags)
     launcher.logs.mkdir(exist_ok=True)
     try:
@@ -381,7 +395,7 @@ def main():
                     launcher.recover()
             if not settings["enabled"]:
                 return subprocess.call([sys.executable, str(ROOT / "astra_console.py"), *flags],
-                                       cwd=ROOT)
+                                       cwd=ROOT, stdin=subprocess.DEVNULL)
             launcher.destination = backup_path(ROOT, settings["backup_dir"])
             launcher.run()
     except (DeploymentError, OSError, ValueError, subprocess.SubprocessError) as exc:

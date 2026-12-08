@@ -303,7 +303,7 @@ class StrataControl:
     def _run(self, argv, timeout=CALL_TIMEOUT):
         result = subprocess.run(argv, cwd=self.folder, capture_output=True, text=True,
                                 encoding="utf-8", errors="replace", timeout=timeout,
-                                creationflags=NO_WINDOW)
+                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         return parse_reply(result.stdout)
 
     def call(self, action, *extra):

@@ -69,7 +69,21 @@ button:disabled { opacity: .55; cursor: default; }
 .chip { display: inline-block; padding: 3px 10px; border-radius: 12px; background: #4a4458; color: #e6e0e9; font-size: 13px; }
 .chip.fulfilled { background: #274d27; }
 .chip.cancelled { background: #49454f; }
+.chip.checking { background: #3d3a1e; color: #f0e6a8; }
+.chip.checkfail { background: #5c1f1b; color: #ffdad6; }
+.checknote { display: block; font-size: 12px; color: #cac4d0; margin-top: 2px; }
+.checknote.fail { color: #ffb4ab; }
 """
+
+def public_check(row: dict) -> str | None:
+    """The librarian's final check as the site shows it: ``pending``,
+    ``failed`` or None. Only meaningful while the request is open; an
+    ``ok`` check needs no note."""
+    check = row.get("torrentCheck")
+    if row.get("status") == "In Progress" and check in ("pending", "failed"):
+        return check
+    return None
+
 
 def shell(title: str, body: str, script: str = "") -> web.Response:
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
@@ -165,7 +179,12 @@ async function load() {
     const div = document.createElement('div'); div.className = 'row';
     const name = document.createElement('span'); name.textContent = r.author ? r.bookName + ' by ' + r.author : r.bookName;
     const status = document.createElement('span');
-    const chip = document.createElement('span'); chip.className = 'chip' + (r.status === 'Fulfilled' ? ' fulfilled' : r.status === 'Cancelled' ? ' cancelled' : ''); chip.textContent = r.status; status.appendChild(chip);
+    const chip = document.createElement('span'); chip.className = 'chip' + (r.status === 'Fulfilled' ? ' fulfilled' : r.status === 'Cancelled' ? ' cancelled' : r.check === 'pending' ? ' checking' : r.check === 'failed' ? ' checkfail' : ''); chip.textContent = r.status; status.appendChild(chip);
+    if (r.check === 'pending' || r.check === 'failed') {
+      const note = document.createElement('span'); note.className = 'checknote' + (r.check === 'failed' ? ' fail' : '');
+      note.textContent = r.check === 'failed' ? 'File problem, being looked at' : 'Downloaded, checking files';
+      status.appendChild(note);
+    }
     const req = document.createElement('span'); req.textContent = r.requesterName || '';
     const cell = document.createElement('span');
     if (r.isMine && r.status !== 'Cancelled' && r.status !== 'Fulfilled') {
@@ -351,7 +370,7 @@ async function loadRequests() {
   const tbody = document.getElementById('requests'); tbody.innerHTML = '';
   for (const r of data.requests) {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<td><input type="text" value="' + esc(r.bookName) + '"><br><input type="text" placeholder="Author" value="' + esc(r.author || '') + '"></td><td><input type="url" value="' + esc(r.linkToBook) + '"></td><td>' + esc(r.status) + '</td><td>' + esc(r.requesterName || '') + '<br><small>' + esc(r.requester) + '</small></td><td></td>';
+    tr.innerHTML = '<td><input type="text" value="' + esc(r.bookName) + '"><br><input type="text" placeholder="Author" value="' + esc(r.author || '') + '"></td><td><input type="url" value="' + esc(r.linkToBook) + '"></td><td>' + esc(r.status) + (r.check === 'pending' ? '<span class="checknote">Checking files</span>' : r.check === 'failed' ? '<span class="checknote fail">File check failed (see bot log)</span>' : '') + '</td><td>' + esc(r.requesterName || '') + '<br><small>' + esc(r.requester) + '</small></td><td></td>';
     const [bookEl, authorEl, linkEl] = tr.querySelectorAll('input');
     const cell = tr.lastElementChild;
     const save = document.createElement('button'); save.className = 'small'; save.textContent = 'Save';
@@ -527,6 +546,7 @@ class AudiobooksWeb:
                 "requesterName": row.get("requesterName") or "",
                 "isMine": row["requester"] == email,
                 "linkToBook": row["linkToBook"],
+                "check": public_check(row),
             })
         return web.json_response({"requests": rows})
 
@@ -710,6 +730,7 @@ class AudiobooksWeb:
                 "requester": row["requester"],
                 "requesterName": row.get("requesterName") or "",
                 "linkToBook": row["linkToBook"],
+                "check": public_check(row),
             })
         return web.json_response({"requests": rows})
 

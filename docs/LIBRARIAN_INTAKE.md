@@ -1,9 +1,9 @@
 # Librarian intake: how the Automated Librarian talks to the bot
 
 This is the contract between Astrabot (Windows PC, 192.168.4.80) and the
-Automated Librarian (`~/automated-librarian` on the Ubuntu server, 192.168.4.74).
-The bot side lives in `cogs/audiobooks_intake.py`. The librarian side is not in
-this repo.
+Automated Librarian (`automated-librarian/` in this repo, run on the Ubuntu
+server, 192.168.4.74). The bot side lives in `cogs/audiobooks_intake.py`, the
+librarian side in `automated-librarian/intake.py` and `integrity.py`.
 
 ## Why it exists
 
@@ -17,10 +17,16 @@ torrent, so it tells the bot. The bot links each book to a waiting request:
 2. Each book that matches exactly one `Requested` request moves that request
    to `In Progress` and stores the torrent hash on it. The Discord post updates.
    **No email is sent at this step.**
-3. When Audiobookshelf reports the book, the library watcher marks the request
+3. Once the download is complete, the librarian runs a **final check**: it has
+   Transmission re-verify the data on disk (bad pieces are downloaded again),
+   decodes every audio file in full, and reports the result with
+   `POST /intake/checked` (below). Added 2026-12-08, after books in the library
+   played with skips.
+4. When Audiobookshelf reports the book, the library watcher marks the request
    `Fulfilled`. That sends the requester's one email and deletes the Discord
    post. This happens whether or not step 2 ran: a request that is still
-   `Requested` is closed directly.
+   `Requested` is closed directly. **A request linked with a check promise is
+   not closed until the check has reported `ok`.**
 
 Books that match no request are ignored. Books Thea adds that nobody asked for
 need nothing on the requests side.
@@ -55,6 +61,10 @@ Body:
 - At most 200 books per call, and a body of at most 256 KB.
 - Sending the same torrent again is safe. Books already linked come back as
   `already_linked`.
+- `"check": true` (optional, must be the JSON value `true`) promises that a
+  final check result for this torrent will follow. Requests this call links
+  are then held (`requests.torrentCheck = 'pending'`) until it arrives.
+  Without it, linking works exactly as before.
 
 Response `200`:
 
@@ -84,6 +94,42 @@ response).
 
 `GET /intake/health` with the same header returns `{"ok": true, "dryRun": ...}`.
 Use it to test the connection.
+
+## The final check result
+
+`POST http://192.168.4.80:13385/intake/checked`, same headers and security.
+
+```json
+{
+  "torrent": {"hash": "<hash>", "name": "<torrent name>"},
+  "ok": false,
+  "problems": ["Book.m4b: 26992 decode errors ([aac] channel element 0.0 duplicate)"]
+}
+```
+
+- `ok` is required and must be `true` or `false`. `problems` is optional: up
+  to 20 strings, each cut to 300 characters.
+- Every request tied to this torrent that was promised a check and is not yet
+  Fulfilled gets `torrentCheck` = `ok` or `failed`. Requests linked without a
+  promise, and reports for torrents nobody requested, change nothing.
+- `failed` keeps the request In Progress and logs a warning with the problems
+  (bot log, `audiobooks.intake`). Thea decides: fix the files and mark it
+  fulfilled by hand, or reject it.
+- In dry run nothing changes. Response `200`:
+  `{"torrent": "<hash>", "dryRun": false, "requests": [7]}`.
+
+What the librarian checks (`automated-librarian/integrity.py`):
+
+1. Waits for the download and any tag-check move to finish.
+2. `torrent-verify`. If pieces fail, Transmission downloads them again (a
+   stopped torrent is started for this) and the check repeats, up to 3 times.
+3. Full `ffmpeg` decode of every audio file. More than 10 error lines in a
+   file fails the check: the data matches the torrent, so the torrent's own
+   data is bad.
+
+The librarian retries this call for up to 3 days if the bot is unreachable,
+and never sends it before the books call for the same torrent. An older bot
+without the endpoint answers 404; the librarian then drops the result.
 
 ## Security rules (the bot enforces all of them)
 

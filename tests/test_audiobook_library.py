@@ -83,6 +83,12 @@ class MatchTests(unittest.TestCase):
             self.assertEqual(len(find_library_matches(
                 [req(1, "The Ever King", "LJ Andrews", status=status)], items)), 1)
 
+    def test_a_request_waiting_for_the_final_check_is_not_closed(self):
+        items = [item("a", "The Ever King", "LJ Andrews")]
+        for check, closes in ((None, True), ("ok", True), ("pending", False), ("failed", False)):
+            row = {**req(1, "The Ever King", "LJ Andrews"), "torrentCheck": check}
+            self.assertEqual(len(find_library_matches([row], items)), int(closes), check)
+
     def test_ambiguous_matches_are_left_alone(self):
         items = [item("a", "Sample Story", "A Writer"), item("b", "Sample Story", "A Writer")]
         self.assertEqual(find_library_matches([req(1, "Sample Story", "A Writer")], items), [])

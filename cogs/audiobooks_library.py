@@ -136,9 +136,19 @@ def match_library_item(row: dict, item: dict) -> bool:
 OPEN_STATUSES = ("Requested", "In Progress")
 
 
+# The librarian promised a final check of the linked torrent (verify + full
+# decode) and has not reported it passed: the book may already be in
+# Audiobookshelf, but it is not done (Thea, 2026-12-08).
+HELD_CHECKS = ("pending", "failed")
+
+
 def find_library_matches(requests: list[dict], items: list[dict]) -> list[tuple[dict, dict]]:
-    """(request, library item) pairs for requests not yet Fulfilled."""
-    waiting = [r for r in requests if r.get("status") in OPEN_STATUSES]
+    """(request, library item) pairs for requests not yet Fulfilled.
+
+    Requests still waiting for the librarian's final check are left out.
+    """
+    waiting = [r for r in requests if r.get("status") in OPEN_STATUSES
+               and r.get("torrentCheck") not in HELD_CHECKS]
     pairs: dict[int, list[dict]] = {}
     for row in waiting:
         hits = [i for i in items if match_library_item(row, i)]

@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import abs_client
+import integrity
 import intake as intake_mod
 import verify as verify_mod
 import bookcheck
@@ -657,7 +658,8 @@ def add_torrent(tr: Transmission, raw: bytes, t: Torrent, dest: Path) -> bool:
 # --------------------------------------------------------------------------
 # Main loop
 # --------------------------------------------------------------------------
-def handle_pack(path: Path, raw: bytes, t: Torrent, plan, a, lib: Library, tr, post, tracker, intake=None) -> bool:
+def handle_pack(path: Path, raw: bytes, t: Torrent, plan, a, lib: Library, tr, post, tracker, intake=None,
+                checker=None) -> bool:
     """Download a multi-book torrent untouched into staging; link each book into the library when done.
     Returns False if the plan could not be turned into safe links (caller stages it with no links)."""
     try:
@@ -676,7 +678,10 @@ def handle_pack(path: Path, raw: bytes, t: Torrent, plan, a, lib: Library, tr, p
                    + (f" / {plan.series}" if plan.series else "") + "; stays whole in staging, books are linked",
                    author=plan.author, series=plan.series, notes=plan.notes,
                    books=[f"{title} -> {link}" for (unit, title), (link, _) in zip(plan.books, specs)])
-    if add_torrent(tr, raw, t, dest) and tracker:
+    added = add_torrent(tr, raw, t, dest)
+    if added and checker:
+        checker.track(t.infohash, t.name)
+    if added and tracker:
         books = []
         for (unit, title), (link, _) in zip(plan.books, specs):
             rel = link[len(packs.LIBRARY_REL) + 1:]
@@ -686,7 +691,7 @@ def handle_pack(path: Path, raw: bytes, t: Torrent, plan, a, lib: Library, tr, p
     if intake:
         who = plan.author_display or abs_client.display_author(plan.author)
         intake.send(t.infohash, t.name, [{"title": title, "author": who, "series": plan.series}
-                                         for _, title in plan.books])
+                                         for _, title in plan.books], check=bool(added and checker))
     path.unlink()
     return True
 
@@ -736,7 +741,7 @@ def resolve_mixed(root_name, base: Path, files, units, lib: Library, confirm, pr
     return specs, books, skipped
 
 
-def handle_mixed_pack(path: Path, raw: bytes, t: Torrent, units, a, tr, tracker) -> bool:
+def handle_mixed_pack(path: Path, raw: bytes, t: Torrent, units, a, tr, tracker, checker=None) -> bool:
     """A multi-book torrent whose author cannot be told from its name: keep it whole in staging and link
     each book under its own author after the download, using the books' own tags."""
     log.info("%s -> PACK of %d books, author per book from their tags after download (stays whole in staging)",
@@ -745,6 +750,8 @@ def handle_mixed_pack(path: Path, raw: bytes, t: Torrent, units, a, tr, tracker)
         return True
     if not (tracker and add_torrent(tr, raw, t, a.staging / t.name)):
         return False
+    if checker:
+        checker.track(t.infohash, t.name)
     history.record(t.infohash, t.name, "pack", f"PACK of {len(units)} books, author unknown from the name; stays whole "
                    "in staging, each book is linked under its own author after the download (from its tags)",
                    books=[u.title or u.path for u in units][:60])
@@ -754,16 +761,17 @@ def handle_mixed_pack(path: Path, raw: bytes, t: Torrent, units, a, tr, tracker)
     return True
 
 
-def process(path: Path, a, lib: Library, tr, post=None, tracker=None, intake=None, verifier=None, confirm=None):
+def process(path: Path, a, lib: Library, tr, post=None, tracker=None, intake=None, verifier=None, confirm=None,
+            checker=None):
     raw = path.read_bytes()
     t = parse_torrent(raw)
     force_staging = False
     units = packs.detect_books(t.files) if t.multi else []
     if len(units) >= 2:
         plan = decide_pack(t, units, lib) if safe_component(t.name) == t.name else None
-        if plan and handle_pack(path, raw, t, plan, a, lib, tr, post, tracker, intake):
+        if plan and handle_pack(path, raw, t, plan, a, lib, tr, post, tracker, intake, checker):
             return
-        if not plan and safe_component(t.name) == t.name and handle_mixed_pack(path, raw, t, units, a, tr, tracker):
+        if not plan and safe_component(t.name) == t.name and handle_mixed_pack(path, raw, t, units, a, tr, tracker, checker):
             return
         log.warning("%s looks like a pack of %d books but cannot be placed confidently: whole pack to "
                     "staging, no links", t.name, len(units))
@@ -788,6 +796,8 @@ def process(path: Path, a, lib: Library, tr, post=None, tracker=None, intake=Non
     if a.dry_run:
         return
     added = add_torrent(tr, raw, t, dest)
+    if added and checker:
+        checker.track(t.infohash, t.name)      # final Transmission verify + full decode, then tell the bot
     if added:
         history.record(t.infohash, t.name, "placed" if d else "staging",
                        (f"filed at {dest.relative_to(lib.root)}" if d else f"sent to staging: {dest}"),
@@ -808,7 +818,8 @@ def process(path: Path, a, lib: Library, tr, post=None, tracker=None, intake=Non
                    d.author_display or abs_client.display_author(d.author))
     if added and d and intake:
         intake.send(t.infohash, t.name, [{"title": d.title, "author": d.author_display or
-                                          abs_client.display_author(d.author), "series": d.series}])
+                                          abs_client.display_author(d.author), "series": d.series}],
+                    check=bool(checker))
     path.unlink()  # Transmission now holds the metadata; failures go to failed/ instead (see main)
 
 
@@ -857,6 +868,7 @@ def main():
     if tracker:
         tracker.intake = intake
     verifier = None
+    checker = None
     if not a.dry_run and os.environ.get("VERIFY_TAGS", "1") != "0":
         verifier = verify_mod.Verifier(
             tr, a.library, a.staging,
@@ -865,10 +877,17 @@ def main():
             move=os.environ.get("VERIFY_MOVE", "1") != "0",
             confirm=confirm,
             series_fn=lambda author, s: snap_series(s, lib.series_dirs(author)) if author in lib.authors() else s)
+    if not a.dry_run and os.environ.get("FINAL_CHECK", "1") != "0":
+        checker = integrity.Checker(
+            tr, intake, busy=lambda h: bool((verifier and h in verifier.jobs) or (tracker and h in tracker.jobs)))
+    if tracker:
+        tracker.check_follows = bool(checker)
     log.info("NAS symlinking for multi-book packs: %s", "on" if packs.linker_from_env() else "off (no NAS_SSH_HOST)")
     log.info("Audiobookshelf scan+match after download: %s", "on" if post else "off (no AUDIOBOOKSHELF_TOKEN)")
     log.info("tag check after download: %s", ("on, moves " + ("on" if verifier.move else "OFF (log only)"))
              if verifier else "off")
+    log.info("final check (Transmission verify + full decode) before Astrabot may close a request: %s",
+             "on" if checker else "off")
     log.info("telling Astrabot about filed books: %s", "on" if intake else "off (no INTAKE_URL/INTAKE_SECRET)")
     log.info("watching %s (library %s)%s", a.watch, a.library, " [dry-run]" if a.dry_run else "")
     while True:
@@ -879,7 +898,7 @@ def main():
             if time.time() - p.stat().st_mtime < 2:
                 continue  # still being written
             try:
-                process(p, a, lib, tr, post, tracker, intake, verifier, confirm)
+                process(p, a, lib, tr, post, tracker, intake, verifier, confirm, checker)
             except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
                 log.error("Transmission/network unreachable (%s); will retry", e)
                 break
@@ -897,6 +916,8 @@ def main():
             intake.tick()
         if verifier:
             verifier.tick()
+        if checker:
+            checker.tick()
         if a.once:
             return
         time.sleep(a.interval)

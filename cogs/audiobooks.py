@@ -351,12 +351,14 @@ class Audiobooks(commands.Cog):
         await self.update_embed_for_request(updated)
         return updated, sent, None
 
-    async def mark_downloading(self, request_id: int, torrent_hash: str):
+    async def mark_downloading(self, request_id: int, torrent_hash: str, check: bool = False):
         """The librarian is downloading this book. Returns (row, error).
 
         In Progress plus the torrent link, Discord post updated, and
         deliberately **no email** (Thea, 2026-11-20): the requester gets
-        one email, when Audiobookshelf has the book.
+        one email, when Audiobookshelf has the book. ``check``: the
+        librarian will report a final check of the files; the request is
+        not closed before it reports ``ok``.
         """
         row = self.db.get_request(request_id)
         if row is None:
@@ -365,7 +367,7 @@ class Audiobooks(commands.Cog):
             return row, "already_closed"
         if row["status"] == "In Progress":
             return row, "already_in_progress"
-        updated = self.db.link_torrent(request_id, torrent_hash)
+        updated = self.db.link_torrent(request_id, torrent_hash, check=check)
         await self.update_embed_for_request(updated)
         return updated, None
 

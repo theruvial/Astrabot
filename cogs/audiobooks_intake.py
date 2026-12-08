@@ -12,8 +12,16 @@ one to a waiting request:
    ``In Progress`` and records the torrent hash on it. **No email is
    sent** (Thea, 2026-11-20): the requester gets one email, when the
    book is in the library.
-2. ``audiobooks_library`` then closes the request as ``Fulfilled`` once
-   Audiobookshelf reports the book, as before.
+   With ``"check": true`` the librarian promises a final check of the
+   downloaded files; the request is then held (``torrentCheck`` =
+   ``pending``).
+2. ``POST /intake/checked`` with the torrent and ``ok`` (plus ``problems``
+   when it failed): the librarian had Transmission re-verify the data on
+   disk and decoded every audio file (Thea, 2026-12-08, after books with
+   skips). The held requests become ``ok`` or ``failed``.
+3. ``audiobooks_library`` then closes the request as ``Fulfilled`` once
+   Audiobookshelf reports the book, as before, but never while its check
+   is ``pending`` or ``failed``. A failed one stays In Progress for Thea.
 
 Books that match no request are ignored: Thea also adds books that
 nobody asked for, and those need nothing on the requests side.
@@ -59,6 +67,7 @@ log = logging.getLogger("audiobooks.intake")
 
 MAX_BODY_BYTES = 256 * 1024
 MAX_BOOKS = 200
+MAX_PROBLEMS = 20
 DEFAULT_PORT = 13385
 
 
@@ -120,6 +129,30 @@ def parse_payload(raw: object) -> tuple[dict | None, str | None]:
         "torrent": {"hash": torrent_hash,
                     "name": str(torrent.get("name") or "").strip()[:500]},
         "books": clean,
+        "check": raw.get("check") is True,
+    }, None
+
+
+def parse_check(raw: object) -> tuple[dict | None, str | None]:
+    """Validate a final-check report. Returns (payload, error)."""
+    if not isinstance(raw, dict):
+        return None, "body must be a JSON object"
+    torrent = raw.get("torrent")
+    if not isinstance(torrent, dict):
+        return None, "torrent must be an object"
+    torrent_hash = str(torrent.get("hash") or "").strip().lower()
+    if not torrent_hash or len(torrent_hash) > 64 or not torrent_hash.isalnum():
+        return None, "torrent.hash is required"
+    if not isinstance(raw.get("ok"), bool):
+        return None, "ok must be true or false"
+    problems = raw.get("problems") or []
+    if not isinstance(problems, list):
+        return None, "problems must be a list"
+    return {
+        "torrent": {"hash": torrent_hash,
+                    "name": str(torrent.get("name") or "").strip()[:500]},
+        "ok": raw["ok"],
+        "problems": [str(p)[:300] for p in problems[:MAX_PROBLEMS]],
     }, None
 
 
@@ -183,6 +216,7 @@ class IntakeServer:
 
         app = web.Application(client_max_size=MAX_BODY_BYTES)
         app.router.add_post("/intake/books", self.books)
+        app.router.add_post("/intake/checked", self.checked)
         app.router.add_get("/intake/health", self.health)
         return app
 
@@ -218,6 +252,38 @@ class IntakeServer:
             return web.json_response({"error": error}, status=400)
         return web.json_response(await self.handle(payload))
 
+    async def checked(self, request):
+        from aiohttp import web
+
+        refused = self._refusal(request)
+        if refused is not None:
+            return refused
+        try:
+            raw = json.loads(await request.text())
+        except (ValueError, UnicodeDecodeError):
+            return web.json_response({"error": "body is not JSON"}, status=400)
+        payload, error = parse_check(raw)
+        if error:
+            return web.json_response({"error": error}, status=400)
+        return web.json_response(await self.handle_check(payload))
+
+    async def handle_check(self, payload: dict) -> dict:
+        torrent = payload["torrent"]
+        verdict = "passed" if payload["ok"] else "FAILED"
+        if self.dry_run:
+            log.info("Dry run: final check %s for torrent %r. Not changing anything.",
+                     verdict, torrent["name"])
+            return {"torrent": torrent["hash"], "dryRun": True, "requests": []}
+        ids = self.cog.db.set_torrent_check(torrent["hash"], payload["ok"])
+        if payload["ok"]:
+            log.info("Final check passed for torrent %r; requests %s may now close.",
+                     torrent["name"], ids or "none")
+        else:
+            log.warning("Final check FAILED for torrent %r; requests %s stay In Progress "
+                        "for Thea: %s", torrent["name"], ids or "none",
+                        "; ".join(payload["problems"]) or "no detail")
+        return {"torrent": torrent["hash"], "dryRun": False, "requests": ids}
+
     async def handle(self, payload: dict) -> dict:
         torrent = payload["torrent"]
         results = plan_links(self.cog.db.list_requests(), payload["books"], torrent["hash"])
@@ -229,7 +295,8 @@ class IntakeServer:
                 log.info("Dry run: %r from torrent %r matches request %s. Not changing anything.",
                          res["title"], torrent["name"], res["requestId"])
                 continue
-            _, error = await self.cog.mark_downloading(res["requestId"], torrent["hash"])
+            _, error = await self.cog.mark_downloading(res["requestId"], torrent["hash"],
+                                                       check=payload.get("check", False))
             if error:
                 res["status"] = error
                 log.info("Request %s matched %r but was not changed: %s",

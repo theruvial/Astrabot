@@ -85,7 +85,7 @@ class FakeLinker:
 class Rec:
     def __init__(self): self.calls = []
     def track(self, *a, **k): self.calls.append((a, k))
-    def send(self, *a): self.calls.append(a)
+    def send(self, *a, **kw): self.calls.append(a)
 
 
 class Flow(Resolver):

@@ -122,6 +122,7 @@ class AudiobooksDB:
             )
             self._add_author_column()
             self._add_torrent_hash_column()
+            self._add_torrent_check_column()
             cur.execute(
                 "CREATE INDEX IF NOT EXISTS idx_requests_requester "
                 "ON requests(requester)"
@@ -177,6 +178,25 @@ class AudiobooksDB:
             finally:
                 backup.close()
         self.conn.execute("ALTER TABLE requests ADD COLUMN torrentHash TEXT")
+
+    def _add_torrent_check_column(self) -> None:
+        """Add requests.torrentCheck, backing up first. Caller holds the lock.
+
+        The librarian's final check of the linked torrent (Thea, 2026-12-08):
+        NULL = no check was promised (closes as before), ``pending`` = the
+        librarian will report, ``ok`` / ``failed`` = what it reported. The
+        library watcher does not close a ``pending`` or ``failed`` request.
+        """
+        if "torrentCheck" in self._table_columns("requests"):
+            return
+        if self.path != ":memory:" and Path(self.path).exists():
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            backup = sqlite3.connect(f"{self.path}.pre-torrentcheck-{stamp}.bak")
+            try:
+                self.conn.backup(backup)
+            finally:
+                backup.close()
+        self.conn.execute("ALTER TABLE requests ADD COLUMN torrentCheck TEXT")
 
     # -- users ---------------------------------------------------------
     def get_user(self, email: str) -> dict | None:
@@ -271,7 +291,7 @@ class AudiobooksDB:
             rows = self.conn.execute(
                 "SELECT r.id, r.requester, r.bookName, r.author, r.linkToBook, "
                 "r.status, r.discordMessageId, r.discordChannelId, "
-                "r.createdAt, r.updatedAt, r.torrentHash, u.firstName AS requesterName "
+                "r.createdAt, r.updatedAt, r.torrentHash, r.torrentCheck, u.firstName AS requesterName "
                 "FROM requests r LEFT JOIN users u "
                 "ON u.email = r.requester WHERE r.requester = ?",
                 (email,),
@@ -351,6 +371,7 @@ class AudiobooksDB:
                         "createdAt": now,
                         "updatedAt": now,
                         "torrentHash": None,
+                        "torrentCheck": None,
                     }
                 )
             self.conn.commit()
@@ -362,7 +383,7 @@ class AudiobooksDB:
             rows = self.conn.execute(
                 "SELECT r.id, r.requester, r.bookName, r.author, r.linkToBook, "
                 "r.status, r.discordMessageId, r.discordChannelId, "
-                "r.createdAt, r.updatedAt, r.torrentHash, u.firstName AS requesterName "
+                "r.createdAt, r.updatedAt, r.torrentHash, r.torrentCheck, u.firstName AS requesterName "
                 "FROM requests r LEFT JOIN users u "
                 "ON u.email = r.requester "
                 "ORDER BY r.id DESC"
@@ -374,7 +395,7 @@ class AudiobooksDB:
             row = self.conn.execute(
                 "SELECT r.id, r.requester, r.bookName, r.author, r.linkToBook, "
                 "r.status, r.discordMessageId, r.discordChannelId, "
-                "r.createdAt, r.updatedAt, r.torrentHash, u.firstName AS requesterName "
+                "r.createdAt, r.updatedAt, r.torrentHash, r.torrentCheck, u.firstName AS requesterName "
                 "FROM requests r LEFT JOIN users u "
                 "ON u.email = r.requester WHERE r.id = ?",
                 (request_id,),
@@ -386,7 +407,7 @@ class AudiobooksDB:
             row = self.conn.execute(
                 "SELECT r.id, r.requester, r.bookName, r.author, r.linkToBook, "
                 "r.status, r.discordMessageId, r.discordChannelId, "
-                "r.createdAt, r.updatedAt, r.torrentHash, u.firstName AS requesterName "
+                "r.createdAt, r.updatedAt, r.torrentHash, r.torrentCheck, u.firstName AS requesterName "
                 "FROM requests r LEFT JOIN users u "
                 "ON u.email = r.requester "
                 "WHERE r.discordMessageId = ?",
@@ -427,16 +448,40 @@ class AudiobooksDB:
             self.conn.commit()
         return self.get_request(request_id)
 
-    def link_torrent(self, request_id: int, torrent_hash: str) -> dict | None:
-        """Mark a request In Progress and tie it to a torrent (librarian intake)."""
+    def link_torrent(self, request_id: int, torrent_hash: str,
+                     check: bool = False) -> dict | None:
+        """Mark a request In Progress and tie it to a torrent (librarian intake).
+
+        ``check``: the librarian promised a final check result for this
+        torrent, so the request waits for it (``torrentCheck = 'pending'``).
+        """
         with self._lock:
             self.conn.execute(
                 "UPDATE requests SET status = 'In Progress', torrentHash = ?, "
-                "updatedAt = ? WHERE id = ?",
-                (torrent_hash, utcnow_iso(), request_id),
+                "torrentCheck = ?, updatedAt = ? WHERE id = ?",
+                (torrent_hash, "pending" if check else None, utcnow_iso(), request_id),
             )
             self.conn.commit()
         return self.get_request(request_id)
+
+    def set_torrent_check(self, torrent_hash: str, ok: bool) -> list[int]:
+        """Record the librarian's final check on every request waiting for it.
+
+        Only rows that were promised a check (``torrentCheck`` not NULL) and
+        are not yet Fulfilled change. Returns their ids.
+        """
+        with self._lock:
+            ids = [r[0] for r in self.conn.execute(
+                "SELECT id FROM requests WHERE torrentHash = ? AND torrentCheck IS NOT NULL "
+                "AND status != 'Fulfilled'", (torrent_hash,)).fetchall()]
+            if ids:
+                self.conn.execute(
+                    f"UPDATE requests SET torrentCheck = ?, updatedAt = ? "
+                    f"WHERE id IN ({','.join('?' * len(ids))})",
+                    ("ok" if ok else "failed", utcnow_iso(), *ids),
+                )
+                self.conn.commit()
+        return ids
 
     def set_discord_message(
         self, request_id: int, message_id: int | str, channel_id: int | str

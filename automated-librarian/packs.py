@@ -339,5 +339,6 @@ class PackTracker:
             for b in j["books"]:
                 self.post.track(h, b["rel"], b["title"], b.get("author") or j["author"], stage="scan")
         if j.get("mixed") and self.intake:
-            self.intake.send(h, j["name"], [{"title": b["title"], "author": b.get("author", "")} for b in j["books"]])
+            self.intake.send(h, j["name"], [{"title": b["title"], "author": b.get("author", "")} for b in j["books"]],
+                             check=getattr(self, "check_follows", False))
         return "done"

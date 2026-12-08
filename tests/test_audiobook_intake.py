@@ -21,6 +21,7 @@ from cogs.audiobooks_intake import (
     IntakeServer,
     build_intake,
     check_caller,
+    parse_check,
     parse_payload,
     plan_links,
 )
@@ -129,14 +130,21 @@ class FakeCog:
         self.rows = rows
         self.config = config or {}
         self.marked = []
+        self.checks = []
+        self.check_flags = []
         self.db = self
 
     def list_requests(self):
         return self.rows
 
-    async def mark_downloading(self, request_id, torrent_hash):
+    async def mark_downloading(self, request_id, torrent_hash, check=False):
         self.marked.append((request_id, torrent_hash))
+        self.check_flags.append(check)
         return {"id": request_id}, None
+
+    def set_torrent_check(self, torrent_hash, ok):
+        self.checks.append((torrent_hash, ok))
+        return [7]
 
 
 class BuildTests(unittest.TestCase):
@@ -192,6 +200,72 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.post("/intake/books", data="not json", headers=AUTH)
         self.assertEqual(resp.status, 400)
 
+    async def test_a_promised_check_is_passed_on_when_linking(self):
+        await self.start([req(7, "Love Bites", "Lynsay Sands")], dry_run=False)
+        await self.post({**self.PACK, "check": True})
+        self.assertEqual(self.cog.check_flags, [True])
+
+    async def test_without_check_linking_is_unchanged(self):
+        await self.start([req(7, "Love Bites", "Lynsay Sands")], dry_run=False)
+        await self.post(self.PACK)
+        self.assertEqual(self.cog.check_flags, [False])
+
+    async def post_check(self, body, headers=AUTH):
+        resp = await self.client.post("/intake/checked", data=json.dumps(body), headers=headers)
+        return resp.status, await resp.json()
+
+    CHECK_FAIL = {"torrent": {"hash": HASH, "name": "Book"}, "ok": False,
+                  "problems": ["Book.m4b: 26992 decode errors"]}
+
+    async def test_check_result_is_recorded(self):
+        await self.start([], dry_run=False)
+        status, data = await self.post_check(self.CHECK_FAIL)
+        self.assertEqual(status, 200)
+        self.assertEqual(data, {"torrent": HASH.lower(), "dryRun": False, "requests": [7]})
+        self.assertEqual(self.cog.checks, [(HASH.lower(), False)])
+
+    async def test_check_result_in_dry_run_changes_nothing(self):
+        await self.start([], dry_run=True)
+        status, data = await self.post_check({**self.CHECK_FAIL, "ok": True})
+        self.assertEqual((status, data["dryRun"], data["requests"]), (200, True, []))
+        self.assertEqual(self.cog.checks, [])
+
+    async def test_check_endpoint_has_the_same_guards(self):
+        await self.start([], dry_run=False)
+        self.assertEqual((await self.post_check(self.CHECK_FAIL, {"Authorization": "Bearer x"}))[0], 403)
+        self.assertEqual((await self.post_check(self.CHECK_FAIL, {**AUTH, "X-Forwarded-For": "1.2.3.4"}))[0], 403)
+        resp = await self.client.post("/intake/checked", data="nope", headers=AUTH)
+        self.assertEqual(resp.status, 400)
+        self.assertEqual((await self.post_check({"torrent": {"hash": HASH}, "ok": "yes"}))[0], 400)
+        self.assertEqual(self.cog.checks, [])
+
+
+class CheckPayloadTests(unittest.TestCase):
+    def test_valid_report(self):
+        payload, error = parse_check({"torrent": {"hash": "ABC123", "name": " B "}, "ok": True})
+        self.assertIsNone(error)
+        self.assertEqual(payload, {"torrent": {"hash": "abc123", "name": "B"}, "ok": True, "problems": []})
+
+    def test_bad_reports(self):
+        for raw in ([], {"ok": True}, {"torrent": {"hash": ""}, "ok": True},
+                    {"torrent": {"hash": "../x"}, "ok": True}, {"torrent": {"hash": "abc"}},
+                    {"torrent": {"hash": "abc"}, "ok": 1},
+                    {"torrent": {"hash": "abc"}, "ok": False, "problems": "one"}):
+            payload, error = parse_check(raw)
+            self.assertIsNone(payload, raw)
+            self.assertTrue(error)
+
+    def test_problems_are_capped(self):
+        payload, _ = parse_check({"torrent": {"hash": "abc"}, "ok": False, "problems": ["x" * 999] * 50})
+        self.assertEqual(len(payload["problems"]), 20)
+        self.assertEqual(len(payload["problems"][0]), 300)
+
+    def test_books_payload_check_flag_must_be_true_exactly(self):
+        base = {"torrent": {"hash": "abc"}, "books": [book("x")]}
+        self.assertFalse(parse_payload(base)[0]["check"])
+        self.assertFalse(parse_payload({**base, "check": "yes"})[0]["check"])
+        self.assertTrue(parse_payload({**base, "check": True})[0]["check"])
+
 
 class CogTests(unittest.TestCase):
     """mark_downloading on the real cog and database: no email, link stored."""
@@ -228,6 +302,26 @@ class CogTests(unittest.TestCase):
         _, error = asyncio.run(self.cog.mark_downloading(self.row["id"], HASH))
         self.assertEqual(error, "already_in_progress")
 
+    def test_a_promised_check_holds_the_request_until_it_reports(self):
+        row, _ = asyncio.run(self.cog.mark_downloading(self.row["id"], HASH, check=True))
+        self.assertEqual(row["torrentCheck"], "pending")
+        self.assertEqual(self.db.set_torrent_check(HASH, False), [self.row["id"]])
+        self.assertEqual(self.db.get_request(self.row["id"])["torrentCheck"], "failed")
+        self.assertEqual(self.db.set_torrent_check(HASH, True), [self.row["id"]])
+        self.assertEqual(self.db.get_request(self.row["id"])["torrentCheck"], "ok")
+        self.assertEqual(self.sent, [])
+
+    def test_no_check_promised_means_a_report_changes_nothing(self):
+        row, _ = asyncio.run(self.cog.mark_downloading(self.row["id"], HASH))
+        self.assertIsNone(row["torrentCheck"])
+        self.assertEqual(self.db.set_torrent_check(HASH, False), [])
+        self.assertIsNone(self.db.get_request(self.row["id"])["torrentCheck"])
+
+    def test_a_report_for_another_torrent_changes_nothing(self):
+        asyncio.run(self.cog.mark_downloading(self.row["id"], HASH, check=True))
+        self.assertEqual(self.db.set_torrent_check("ffff0000", True), [])
+        self.assertEqual(self.db.get_request(self.row["id"])["torrentCheck"], "pending")
+
     def test_the_library_can_close_a_requested_row_with_one_email(self):
         _, _, error = asyncio.run(self.cog.admin_fulfilled(self.row["id"]))
         self.assertEqual(error, "must_fulfill_first")  # the dashboard rule is unchanged
@@ -254,9 +348,14 @@ class CogTests(unittest.TestCase):
             conn.close()
             old = AudiobooksDB(path)
             self.assertIn("torrentHash", old._table_columns("requests"))
+            self.assertIn("torrentCheck", old._table_columns("requests"))
             self.assertEqual(old.get_request(1)["bookName"], "Kept")
+            self.assertIsNone(old.get_request(1)["torrentCheck"])
             old.close()
             self.assertEqual(len(glob.glob(path + ".pre-torrenthash-*.bak")), 1)
+            self.assertEqual(len(glob.glob(path + ".pre-torrentcheck-*.bak")), 1)
+            AudiobooksDB(path).close()          # second open: nothing to migrate, no new backup
+            self.assertEqual(len(glob.glob(path + ".pre-torrentcheck-*.bak")), 1)
 
 
 if __name__ == "__main__":

@@ -146,7 +146,7 @@ This branch is `feature/tasks-local-model`. It is not merged.
 On the bot host, check it out to review or test it:
 
 ```powershell
-cd 'G:\My Drive\codingShit\Astrabot'
+cd 'X:\codingShit\Astrabot'
 git fetch
 git checkout feature/tasks-local-model
 git pull

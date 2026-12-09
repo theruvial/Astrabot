@@ -219,6 +219,19 @@ class AbsLoginSupervisorTests(unittest.TestCase):
         self.assertEqual(service.command[-1], "app.py")
         self.assertEqual(service.name, "absLogin")
 
+    def test_abslogin_is_found_next_to_astrabot_not_on_a_fixed_drive(self):
+        # 2026-12-09: both repos moved off Google Drive; a fixed G: path would
+        # have kept starting the old copy.
+        self.assertEqual(astra_console.ABSLOGIN_DIR,
+                         astra_console.ROOT.parent / "absLogin")
+
+    def test_no_console_file_names_google_drive(self):
+        root = Path(astra_console.__file__).resolve().parent
+        for name in ("astra_console.py", "console_deploy.py", "console_services.py",
+                     "console_strata.py", "startBot.bat", "startConsole.bat"):
+            text = (root / name).read_text(encoding="utf-8", errors="replace")
+            self.assertNotIn("My Drive", text, name)
+
     def test_restart_is_refused_if_it_never_started(self):
         lines = []
         service = astra_console.abslogin_supervisor(lambda stream, line: lines.append(line))

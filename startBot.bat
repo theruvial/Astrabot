@@ -22,10 +22,11 @@ if errorlevel 1 (
     exit /b 1
 )
 git pull -q
-git -C "G:\My Drive\codingShit\absLogin" pull -q
+REM absLogin is checked out next to Astrabot (both in X:\codingShit since 2026-12-09).
+git -C "%~dp0..\absLogin" pull -q
 REM absLogin needs ABS_API_KEY set (e.g. via setx) before this runs.
 REM Never put the key in this file -- it is committed to GitHub.
-start "absLogin" /D "G:\My Drive\codingShit\absLogin" cmd /k py -3.14 app.py
+start "absLogin" /D "%~dp0..\absLogin" cmd /k py -3.14 app.py
 
 set "PYTHONIOENCODING=utf-8"
 set "CRASHES=0"

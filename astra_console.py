@@ -93,7 +93,10 @@ from console_services import (
 )
 
 ROOT = Path(__file__).resolve().parent
-ABSLOGIN_DIR = Path(r"G:\My Drive\codingShit\absLogin")
+# absLogin is checked out next to Astrabot. 2026-12-09: both moved from Google
+# Drive (G:) to X:\codingShit, because a Drive remount kept killing the bot's
+# watcher (DESIGN.md section 8); a path next to ROOT works before and after.
+ABSLOGIN_DIR = ROOT.parent / "absLogin"
 WIKI_DIR = Path(r"C:\codingShit\Aboard-the-Astra-Wiki")
 WIKI_BACKEND = WIKI_DIR / "Tools" / "wiki" / "backend"
 CLASSIFIER_DIR = Path(r"C:\codingShit\AstraThought")

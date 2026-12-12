@@ -190,6 +190,24 @@ page before relying on it):
 
 Guides: <https://hub.tcno.co/games/dragonwilds/dedicated_server/> and
 <https://xgamingserver.com/docs/runescape-dragonwilds/configure-your-server>.
+
+On Golurk (set up 2026-11-10, moved here from that day's hand-off note):
+
+- New copy: `C:\Servers\Dragonwilds`, installed with SteamCMD (`C:\Servers\steamcmd`,
+  `+login anonymous`), build 26419371 (a newer `staging` build). `start.bat` there runs
+  `RSDragonwildsServer.exe -log`. `SaveGames` and `DedicatedServer.ini` were copied from
+  the old copy. This is the console's entry, set not to start at login.
+- Old copy: the Steam library install in
+  `C:\Program Files (x86)\Steam\steamapps\common\RuneScape Dragonwilds Dedicated Server`,
+  build 26161880, left untouched.
+- Both load slot `World-7657` (display name "First World"; `DefaultWorldName` in the
+  `.ini` is only a name, and `First World.sav` from 29 Sep is not the one loaded). The
+  newer build logged three `HandleLoadedItemWithInvalidSlot` "misplaced item" errors the
+  old one did not.
+- Never run both copies at once (same UDP 7777 / 8888).
+- Which build to keep is still Thea's call: the newer one (check players' client
+  versions), the old build pinned with SteamCMD (not tried), or the Steam copy.
+- SteamCMD's first run only updates itself and exits with code 7; run it again.
 ## Guarded Astrabot deployments
 
 Start through `startConsole.bat`. With the console closed, enable the launcher in

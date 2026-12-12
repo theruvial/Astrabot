@@ -46,7 +46,7 @@ Safety notes, read before enabling:
   binary available; otherwise it logs once and disables itself.
 - It never reloads a cog for a change to ``bot.py`` or
   ``config.json``: those need a full bot restart (and config on
-  the host is deliberately local -- see AUDIOBOOKS.md), so they
+  the host is deliberately local -- see DESIGN.md section 5), so they
   are logged and left alone.
 - Reloading a cog while it is mid-interaction is still a reload:
   discord.py rolls back on a load failure, but an interaction

@@ -59,7 +59,7 @@ LangChat they are sent silently, with no pings or link previews, and thread
 restore skips older feeds (``STEP_PREFIXES``). When live reasoning was missing
 or failed to post, the spoiler uses the same configured channel. Live tool
 events and thinking events need an agent whose
-``chat()`` takes ``on_step`` (``docs/AGENT_STEPS_DESIGN.md``). Tool results
+``chat()`` takes ``on_step`` (``docs/AGENT_COG_DESIGN.md``, "Live steps"). Tool results
 (notes, documents, device states) show to everyone who can read the channel.
 
 Modes (the agent's, one model with two prompts): ``general`` (default: the
@@ -572,7 +572,7 @@ def thinking_messages(thinking: str) -> list[str]:
 
 
 def step_messages(event: dict, args=None) -> list[str]:
-    """The Discord messages for one ``on_step`` event (docs/AGENT_STEPS_DESIGN.md),
+    """The Discord messages for one ``on_step`` event (docs/AGENT_COG_DESIGN.md, "Live steps"),
     in LangChat's formats. ``args``: for a ``tool`` event, its call's arguments.
     Unknown types give nothing. Pure."""
     kind = event.get("type")

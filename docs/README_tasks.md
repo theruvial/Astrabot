@@ -25,7 +25,7 @@ needs a bot restart. Embeds already posted elsewhere keep working.
 ## Files
 
 - `cogs/tasks.py`: the cog.
-- `tests/test_tasks.py`: 22 tests, no network, token, or bot needed.
+- `tests/test_tasks.py`: no network, token, or bot needed.
 
 ## How it works
 
@@ -82,8 +82,7 @@ changed. Do not edit it by hand: the next change overwrites it. If
 the wiki backend is down, the file and the messages are left alone.
 
 The 5-minute sync also deletes the #todo messages of tasks the wiki
-shows as done, so the first sync after this was deployed clears any
-done tasks that still have a message.
+shows as done.
 
 #todo and #human-intervention are team-wide: anyone who can see
 the channel can rule on a review item, use Claim / Unclaim,
@@ -138,54 +137,23 @@ crashes the bot and never retries in a loop.
 
 ## Enable on the host
 
-The classifier service must be running first (see the
-[AstraThought repo](https://github.com/theruvial/AstraThought), `classifier_service.py`). Then, in PowerShell
-on the bot host:
+1. The classifier service must be running (the Golurk Console's Classifier pane;
+   see the [AstraThought repo](https://github.com/theruvial/AstraThought),
+   `classifier_service.py`, and `DESIGN.md` §8 for running it on Amethyst).
+2. Set the variables above that differ from the defaults, at least
+   `WIKI_API_KEY` (never paste the real key in chat):
 
-This branch is `feature/tasks-local-model`. It is not merged.
-On the bot host, check it out to review or test it:
+   ```powershell
+   setx WIKI_API_KEY "<the shared wiki key>"
+   ```
 
-```powershell
-cd 'X:\codingShit\Astrabot'
-git fetch
-git checkout feature/tasks-local-model
-git pull
-```
-
-Add `"cogs.tasks",` to `startup_extensions` in the **host**
-`bot.py` only. Do not push a `bot.py` change: the host `bot.py`
-has a local change (the `cogs.clip` line is commented out) and
-the self-update watcher never reloads `bot.py`. Re-comment clip
-if a pull complains about it.
-
-Set the env vars if they are not set yet (example values, use
-the real key, never paste it in chat):
-
-```powershell
-setx WIKI_API_KEY "<the shared wiki key>"
-setx TASKS_CLASSIFIER_URL "http://127.0.0.1:13383"
-```
-
-Then restart the bot:
-
-```powershell
-py -3.14 bot.py
-```
-
-Do not change `commands_for_guild` in `bot.py` silently. The
-tasks slash commands are global by default, like `/wiki`; the
-audiobooks-only guild (454792201633792001) gets only audiobooks
-commands today, and whether tasks commands should be excluded
-there is still an open decision for Thea.
+3. Make sure `"tasks"` is in the `"cogs"` list in the host's `config.json`
+   (it is in the default list), then restart the bot from the console.
 
 ## Tests
 
-Run from the repo root with a Python that has discord.py
-installed:
+From the repo root:
 
 ```powershell
-py -3.14 -m unittest discover -s tests -v
+py -3.14 -m unittest tests.test_tasks -v
 ```
-
-22 tests, all passing at build time (run with the test venv
-Python in the build workspace).

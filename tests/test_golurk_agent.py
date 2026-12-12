@@ -1408,7 +1408,7 @@ class StepFeedTests(unittest.IsolatedAsyncioTestCase):
 
 
 class StepAgent(FakeAgent):
-    """An agent that reports steps, as AGENT_STEPS_DESIGN.md describes."""
+    """An agent that reports steps, as AGENT_COG_DESIGN.md ("Live steps") describes."""
 
     def __init__(self, events=(), error=None, ask=False):
         super().__init__()

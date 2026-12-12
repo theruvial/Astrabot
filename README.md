@@ -65,7 +65,7 @@ Astrabot is built for my own servers and home network, so it isn't plug-and-play
 
 1. Install Python 3, then the packages: `python -m pip install -r requirements.txt`. The comments in that file cover what it doesn't install, such as Golurk-Agent's `ha_agent`.
 2. Copy `config.example.json` to `config.json` and fill in your bot token and channel IDs. `config.json` holds live secrets and is never committed.
-3. Start everything with `startConsole.bat`, or just the bot with `startBot.bat` / `startBot.sh`.
+3. Start everything with `startConsole.bat`, or just the bot with `startBot.bat`.
 
 Secrets that aren't in `config.json` (SMTP, the wiki key, the Audiobookshelf key) are read from environment variables.
 

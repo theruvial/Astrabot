@@ -324,6 +324,52 @@ class RoutingTests(unittest.TestCase):
                 run(cog.on_message(message))
             self.assertEqual(len(channel.sent), 0)
 
+    def test_a_discord_ruling_decides_the_next_identical_piece(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cog, bot = make_cog(tmpdir)
+            # Rulings saved by the review buttons, in the cog's own file.
+            with open(cog.overrides_path, "w", encoding="utf-8") as handle:
+                json.dump({"lol that boss was brutal": 1, "fix the door": 0}, handle)
+
+            async def fake_classify(text):
+                return {"ok": True, "pieces": [
+                    {"text": "LOL  that boss was brutal", "score": 0.5,
+                     "decision": "review", "trigger": "score_band"},
+                    {"text": "fix the door", "score": 0.9,
+                     "decision": "auto_task", "trigger": "none"},
+                    {"text": "add a crew UI", "score": 0.9,
+                     "decision": "auto_task", "trigger": "none"},
+                ]}
+
+            async def fake_wiki(method, path, **kwargs):
+                if method == "GET":
+                    return {"ok": True, "tasks": {"items": []}}
+                return {"ok": True, "task": {"id": "task-0007",
+                                             "title": kwargs["json"]["title"], "status": "open"}}
+
+            with patch.dict(os.environ, {"WIKI_API_KEY": "testkey"}), \
+                    patch.object(cog, "_classify", side_effect=fake_classify), \
+                    patch.object(cog, "_wiki_api", side_effect=fake_wiki):
+                run(cog.on_message(FakeMessage(content="whatever")))
+            todo = bot.channels[tasks_mod.TODO_CHANNEL_ID].sent
+            review = bot.channels[tasks_mod.REVIEW_CHANNEL_ID].sent
+            self.assertEqual(sorted(s["embed"].title for s in todo),
+                             ["LOL  that boss was brutal", "add a crew UI"])
+            self.assertEqual(review, [])  # ruled a task: no second review
+            self.assertNotIn("fix the door", [s["embed"].title for s in todo])
+
+    def test_no_or_broken_overrides_file_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cog, _ = make_cog(tmpdir)
+            pieces = [{"text": "x", "decision": "review", "score": 0.5, "trigger": "score_band"}]
+            self.assertEqual(cog._apply_overrides(pieces), pieces)
+            with open(cog.overrides_path, "w", encoding="utf-8") as handle:
+                handle.write("not json")
+            self.assertEqual(cog._apply_overrides(pieces), pieces)
+            with open(cog.overrides_path, "w", encoding="utf-8") as handle:
+                json.dump({"x": "yes", "y": True}, handle)
+            self.assertEqual(cog._apply_overrides(pieces), pieces)
+
     def test_wrong_channel_and_bot_messages_ignored(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cog, bot = make_cog(tmpdir)

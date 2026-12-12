@@ -15,7 +15,8 @@ How it works:
   the model lives in the AstraThought venv as tasks-AstraThought-v2.
 - The service returns one decision per piece: ``auto_task``,
   ``auto_drop`` or ``review``, with a score and a trigger. The cog
-  trusts that decision and only routes it. It does not re-decide.
+  trusts that decision and only routes it, except for a piece the team
+  has already ruled on in Discord: see "human rulings" below.
 - ``auto_task`` pieces become wiki tasks (POST /api/tasks on the
   wiki backend, ``WIKI_API_URL`` default ``http://127.0.0.1:13382``,
   header ``X-Astra-Wiki-Key``) and are posted as embeds in
@@ -75,11 +76,19 @@ Labels and retraining:
   appends one JSON line to ``TASKS_LABELS_PATH`` (default
   ``data/task_labels.jsonl``) with text, label, source message id,
   model score, trigger, reviewer id and timestamp, and updates the
-  overrides file (``TASK_OVERRIDES_PATH`` in the classifier service,
-  default ``data/task_overrides.json`` here) mapping normalized text
-  to label, so the next identical piece is decided by the human
-  ruling immediately. Labels are NEVER appended to ``train.jsonl``
-  automatically. Thea merges them in a batch.
+  overrides file (``TASKS_OVERRIDES_PATH``, default
+  ``data/task_overrides.json`` here) mapping normalized text to label.
+  Labels are NEVER appended to ``train.jsonl`` automatically. Thea
+  merges them in a batch.
+- Human rulings (2026-12-12): the cog applies that overrides file
+  itself, to each piece the service returns, so the next identical
+  piece is decided by the ruling at once (``auto_task`` / ``auto_drop``,
+  score 1.0 / 0.0, trigger ``human_override``). It used to rely on the
+  service reading the same file, but the service reads its own
+  (``TASK_OVERRIDES_PATH``, default ``data/task_overrides.json`` in the
+  AstraThought checkout, now on another PC), so Discord rulings never
+  took effect. The service still applies its own file (rulings made in
+  the console's Decisions panel); a ruling here wins over it.
 - Retraining happens only when 50 new labels have been collected,
   no matter how long that takes. No time-based retrain, no
   per-ruling micro-training. ``/task_stats`` reports the count
@@ -743,6 +752,24 @@ class Tasks(commands.Cog):
         except OSError as exc:
             log.warning("Could not save task override: %s", exc)
 
+    def _apply_overrides(self, pieces: list) -> list:
+        """Each piece the team already ruled on, decided by that ruling.
+
+        Reads the overrides file fresh (a ruling made a moment ago counts).
+        Pieces without a ruling are returned unchanged. A missing or broken
+        file means no rulings."""
+        overrides = _load_json_file(self.overrides_path, {})
+        if not overrides:
+            return pieces
+        out = []
+        for piece in pieces:
+            label = overrides.get(normalize_text((piece or {}).get("text") or ""))
+            if label in (0, 1) and not isinstance(label, bool):
+                piece = dict(piece, decision="auto_task" if label else "auto_drop",
+                             score=float(label), trigger="human_override")
+            out.append(piece)
+        return out
+
     def labels_since_retrain(self) -> tuple[int, int]:
         """(labels collected since the last retrain, total labels)."""
         try:
@@ -872,7 +899,7 @@ class Tasks(commands.Cog):
         result = await self._classify(text)
         if result is None:
             return
-        pieces = result.get("pieces") or []
+        pieces = self._apply_overrides(result.get("pieces") or [])
         if not pieces:
             return
         _, api_key = wiki_api_config()

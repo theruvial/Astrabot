@@ -201,6 +201,82 @@ class LibrarianPaneTests(unittest.TestCase):
         self.assertEqual(cs.merge_config({"librarian": "nope"})["librarian"],
                          cs.DEFAULT_CONFIG["librarian"])
 
+class RemoteClassifierTests(unittest.TestCase):
+    AMETHYST = {"ssh": "Amethyst", "port": "13383", "unit": "astrathought"}
+
+    def test_the_classifier_runs_locally_by_default(self):
+        import astra_console
+        cfg = cs.merge_config({})["classifier"]
+        self.assertEqual(cfg, {"ssh": "", "port": "13383", "unit": "astrathought"})
+        self.assertIsNone(cs.classifier_remote_command(cfg))
+        sup = astra_console.classifier_supervisor(lambda *_: None, cfg)
+        self.assertNotIsInstance(sup, astra_console.RemoteClassifierSupervisor)
+        self.assertIn("classifier_service.py", sup.command)
+        self.assertEqual(cs.merge_config({"classifier": "nope"})["classifier"],
+                         cs.DEFAULT_CONFIG["classifier"])
+
+    def test_a_remote_classifier_tunnels_13383_and_follows_its_journal(self):
+        cfg = cs.merge_config({"classifier": {"ssh": " Amethyst "}})["classifier"]
+        cmd = cs.classifier_remote_command(cfg)
+        self.assertEqual(cmd[0], "ssh")
+        self.assertIn("BatchMode=yes", cmd)
+        self.assertIn("ExitOnForwardFailure=yes", cmd)
+        self.assertEqual(cmd[cmd.index("-L") + 1], "127.0.0.1:13383:127.0.0.1:13383")
+        self.assertEqual(cmd[-2], "Amethyst")
+        self.assertIn("journalctl --user -u astrathought -f", cmd[-1])
+        self.assertIn("-o cat", cmd[-1])  # the service's own lines, so decisions still refresh
+        self.assertEqual(cs.classifier_restart_command(cfg),
+                         ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                          "Amethyst", "systemctl --user restart astrathought"])
+
+    def test_unsafe_remote_settings_turn_the_remote_off(self):
+        for bad in ({"ssh": "-oProxyCommand=calc", "port": "13383", "unit": "astrathought"},
+                    {"ssh": "Amethyst; rm -rf ~", "port": "13383", "unit": "astrathought"},
+                    {"ssh": "Amethyst", "port": "13383", "unit": "astrathought; reboot"},
+                    {"ssh": "Amethyst", "port": "99999", "unit": "astrathought"},
+                    {"ssh": "Amethyst", "port": "x", "unit": "astrathought"}):
+            self.assertIsNone(cs.classifier_remote_command(bad), bad)
+            self.assertIsNone(cs.classifier_restart_command(bad), bad)
+
+    def test_the_remote_supervisor_keeps_the_port_and_never_gives_up(self):
+        import astra_console
+        sup = astra_console.classifier_supervisor(lambda *_: None, self.AMETHYST)
+        self.assertIsInstance(sup, astra_console.RemoteClassifierSupervisor)
+        self.assertEqual(sup.name, "classifier")
+        self.assertEqual(sup.ports, (13383,))  # clears a local classifier before binding
+        self.assertEqual(sup._retry_delay(50), 300)
+        self.assertIn("classifier tunnel", sup._retry_message(2, 20))
+
+    def test_restart_restarts_the_unit_there_then_reconnects(self):
+        import astra_console
+        said, calls = [], []
+
+        class Done:
+            returncode, stdout, stderr = 1, "", "Unit astrathought.service not found."
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            return Done()
+
+        with tempfile.TemporaryDirectory() as folder:
+            sup = astra_console.RemoteClassifierSupervisor(
+                lambda stream, line: said.append(line),
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                ["ssh", "Amethyst", "systemctl --user restart astrathought"],
+                log_dir=folder, run=run)
+            sup.ports = ()  # no netstat in the tests
+            sup.start()
+            try:
+                self.assertTrue(wait_for(lambda: sup._proc is not None))
+                first = sup._proc.pid
+                sup.restart()
+                self.assertEqual(calls, [["ssh", "Amethyst", "systemctl --user restart astrathought"]])
+                self.assertTrue(any("not found" in line for line in said))
+                self.assertTrue(wait_for(lambda: sup._proc is not None and sup._proc.pid != first))
+            finally:
+                sup.shutdown()
+
+
 class CustomSupervisorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

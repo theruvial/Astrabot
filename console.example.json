@@ -4,6 +4,7 @@
   "collapsed": {},
   "deployment": {"enabled": false, "backup_dir": ""},
   "wiki": {"tasks_file": ""},
+  "classifier": {"ssh": "", "port": "13383", "unit": "astrathought"},
   "services": [
     {
       "name": "dragonwilds",

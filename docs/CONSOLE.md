@@ -62,6 +62,28 @@ with one pane of live output for each.
   hidden: they only act on this PC's Strata. **Monitor** reopens the tunnel if it
   dropped; ssh's error goes to the header note and `logs/strata_tunnel.log`.
 
+## Classifier on another PC
+
+By default the console runs the AstraThought classifier on this PC from
+`C:\codingShit\AstraThought`. To use a copy on another PC instead (since
+2026-12-12, the laptop Amethyst), close the console and add to `console.json`:
+
+```json
+"classifier": {"ssh": "Amethyst", "port": "13383", "unit": "astrathought"}
+```
+
+`ssh` is an SSH alias with key login, `unit` the systemd user unit that runs
+`classifier_service.py` there on `127.0.0.1:<port>`. The console then does not
+start the local classifier. It keeps one `ssh` open that forwards
+`127.0.0.1:13383` here to the service there and shows the unit's journal in the
+Classifier pane, so the bot and the Decisions panel work unchanged. The first
+connect stops a local classifier still holding 13383. A dropped connection
+reconnects by itself (10 s, doubling up to 5 minutes). **Restart** restarts
+the unit there (to load a new model or rules), then reconnects. Clear `ssh`
+(console closed) to go back to the local classifier.
+
+The service stays on the other PC's loopback; nothing is opened on the network.
+
 ## If the console is force-closed or crashes
 
 Ending the console from Task Manager, `Stop-Process` or a crash runs none of its

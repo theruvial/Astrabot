@@ -14,7 +14,10 @@ absLogin and classifier processes, so it replaces startBot.bat and any
 hand-started server.py, app.py or classifier_service.py: never run those
 alongside it. absLogin needs ABS_API_KEY set (e.g. via setx) before this
 runs. The classifier runs from the AstraThought checkout with that
-repo's venv, so it can load the SetFit model the bot itself cannot.
+repo's venv, so it can load the SetFit model the bot itself cannot. With
+console.json's classifier.ssh set (2026-12-12) it runs on that PC instead:
+the console keeps an SSH tunnel on 13383 to it and shows its journal, and
+the pane's Restart restarts the service there.
 
 The audiobook site is hosted by the audiobooks cog, so it only runs
 while the bot does: the bot's Restart restarts it too. The Site pane's
@@ -78,6 +81,8 @@ from console_services import (
     BUILTIN_TITLES,
     STRATA_KEY,
     build_saved_config,
+    classifier_remote_command,
+    classifier_restart_command,
     clean_service,
     command_to_argv,
     load_console_config,
@@ -789,10 +794,57 @@ class LibrarianSupervisor(Supervisor):
                 f"reconnecting in {delay:g} seconds.")
 
 
-def classifier_supervisor(emit):
+class RemoteClassifierSupervisor(LibrarianSupervisor):
+    """The classifier on another PC (2026-12-12, console.json ``classifier.ssh``).
+
+    It runs there as a systemd user unit. Here one ssh process keeps the
+    tunnel 127.0.0.1:13383 -> that PC's service open and follows the unit's
+    journal into the pane (console_services.classifier_remote_command), so
+    the bot, the Decisions panel and their URLs are unchanged. It keeps the
+    classifier's port: a start first clears whatever holds 13383 here, such
+    as a local classifier left by the previous console, so the tunnel can
+    bind. Reconnects back off like the librarian's and never give up.
+    Restart restarts the unit there (to load a new model or rules), then
+    reconnects. ``run`` is replaceable for the tests."""
+
+    def __init__(self, emit, command, restart_command, log_dir=ROOT / "logs",
+                 run=subprocess.run, **kwargs):
+        Supervisor.__init__(self, emit, "classifier", ROOT, command, log_dir,
+                            ports=(CLASSIFIER_PORT,), **kwargs)
+        self.restart_command = restart_command
+        self.run = run
+
+    def _retry_message(self, crashes, delay):
+        return (f"Lost the classifier tunnel ({crashes} in a row), "
+                f"reconnecting in {delay:g} seconds.")
+
+    def restart(self):
+        if not self._thread.is_alive():
+            self._say(self.name, f"{self.title} was not found at startup, so it cannot restart.")
+            return
+        self._say(self.name, "Restarting the classifier service on the remote PC.")
+        try:
+            result = self.run(self.restart_command, capture_output=True, text=True,
+                              timeout=60, stdin=subprocess.DEVNULL,
+                              creationflags=NO_WINDOW)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._say(self.name, f"Could not restart it there: {exc}")
+        else:
+            if result.returncode != 0:
+                reason = (result.stderr or result.stdout or "").strip().splitlines()
+                self._say(self.name, "The remote restart failed"
+                          + (f": {reason[-1]}" if reason else f" (exit {result.returncode})."))
+        super().restart()
+
+
+def classifier_supervisor(emit, settings=None):
     """The classifier runs from the AstraThought checkout, with that
     repo's venv (torch lives there, not in the bot's Python), and from
-    that directory so ./tasks-AstraThought-v2 resolves."""
+    that directory so ./tasks-AstraThought-v2 resolves. With console.json's
+    ``classifier.ssh`` set it runs on that PC instead, reached by tunnel."""
+    remote = classifier_remote_command(settings, CLASSIFIER_PORT)
+    if remote is not None:
+        return RemoteClassifierSupervisor(emit, remote, classifier_restart_command(settings))
     return Supervisor(emit, "classifier", CLASSIFIER_DIR,
                       [str(CLASSIFIER_PYTHON), "-u", "classifier_service.py"],
                       ROOT / "logs", ports=(CLASSIFIER_PORT,))
@@ -854,7 +906,7 @@ def main():
     supervisor = BotSupervisor(emit)
     wiki = wiki_supervisor(emit, cfg["wiki"])
     abs_login = abslogin_supervisor(emit)
-    classifier = classifier_supervisor(emit)
+    classifier = classifier_supervisor(emit, cfg["classifier"])
     librarian_cmd = librarian_command(cfg["librarian"])
     librarian = LibrarianSupervisor(emit, librarian_cmd or ["ssh"])
     extras = [(wiki, WIKI_BACKEND / "server.py"), (abs_login, ABSLOGIN_DIR / "app.py")]
@@ -1840,7 +1892,11 @@ def main():
         else:
             emit(service.name, f"Not found, so not started: {path}")
     classifier_files = [CLASSIFIER_SERVICE, CLASSIFIER_PYTHON]
-    if all(path.is_file() for path in classifier_files):
+    if isinstance(classifier, RemoteClassifierSupervisor):
+        emit("classifier", f"The classifier runs on {cfg['classifier']['ssh']}: "
+                           "tunnelling 127.0.0.1:13383 to it (console.json classifier.ssh).")
+        classifier.start()
+    elif all(path.is_file() for path in classifier_files):
         classifier.start()
     else:
         missing = next(path for path in classifier_files if not path.is_file())

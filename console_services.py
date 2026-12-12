@@ -100,6 +100,13 @@ DEFAULT_CONFIG = {
     # in the wiki checkout. Read console_wiki.py before changing or clearing it
     # once the list has moved.
     "wiki": {"tasks_file": ""},
+    # The AstraThought classifier (2026-12-12). Blank "ssh" runs it on this PC
+    # from C:\codingShit\AstraThought, as before. "ssh" set to an SSH alias
+    # (key login) of the PC that runs it as a systemd user unit ("unit"): the
+    # console then keeps an SSH tunnel from 127.0.0.1:13383 here to the
+    # service's 127.0.0.1:"port" there instead of starting the local copy, and
+    # the pane shows that unit's journal. See classifier_remote_command.
+    "classifier": {"ssh": "", "port": "13383", "unit": "astrathought"},
 }
 
 # Safe to put in the remote shell command: an SSH alias or address, a unit name.
@@ -200,6 +207,11 @@ def merge_config(user) -> dict:
     if isinstance(cfg["wiki"], dict):
         wiki.update({k: str(v or "").strip() for k, v in cfg["wiki"].items() if k in wiki})
     cfg["wiki"] = wiki
+    classifier = dict(DEFAULT_CONFIG["classifier"])
+    if isinstance(cfg["classifier"], dict):
+        classifier.update({k: str(v or "").strip() for k, v in cfg["classifier"].items()
+                           if k in classifier})
+    cfg["classifier"] = classifier
     cfg["startup_delay_seconds"] = max(0, _int(cfg["startup_delay_seconds"], 0))
     cfg["console_name"] = str(cfg["console_name"] or DEFAULT_CONSOLE_NAME)
     return cfg
@@ -411,6 +423,44 @@ def librarian_command(librarian) -> list[str] | None:
     return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
             "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
             host, remote]
+
+
+def classifier_remote_command(classifier, local_port=13383) -> list[str] | None:
+    """The ssh command for a classifier on another PC, or None for this PC. Pure.
+
+    One ssh does both jobs: ``-L`` forwards 127.0.0.1:local_port here to the
+    service's 127.0.0.1:port there (the bot and the Decisions panel keep
+    using http://127.0.0.1:13383), and the remote command follows the unit's
+    journal, so the pane shows the service's own lines and the Decisions
+    panel still refreshes on them. When either ends, ssh ends and the pane
+    reconnects. ExitOnForwardFailure: a taken local port fails at once
+    rather than leaving a journal with no tunnel. Host, port and unit are
+    checked first, so console.json cannot inject ssh options or shell."""
+    classifier = classifier if isinstance(classifier, dict) else {}
+    host = str(classifier.get("ssh") or "").strip()
+    unit = str(classifier.get("unit") or "").strip()
+    if not host or host.startswith("-") or not LIBRARIAN_HOST.match(host):
+        return None
+    if not LIBRARIAN_UNIT.match(unit):
+        return None
+    port = _int(classifier.get("port"), 0)
+    if not 0 < port < 65536:
+        return None
+    remote = (f'echo "{unit}: $(systemctl --user is-active {unit})"; '
+              f"exec journalctl --user -u {unit} -f -n 20 -o cat --no-pager")
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+            "-o", "ExitOnForwardFailure=yes",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+            "-L", f"127.0.0.1:{local_port}:127.0.0.1:{port}", host, remote]
+
+
+def classifier_restart_command(classifier) -> list[str] | None:
+    """``ssh host systemctl --user restart unit`` for a remote classifier, or None. Pure."""
+    if classifier_remote_command(classifier) is None:
+        return None
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+            classifier["ssh"].strip(),
+            f"systemctl --user restart {classifier['unit'].strip()}"]
 
 
 def inner_row_weights(collapsed) -> dict:

@@ -291,7 +291,7 @@ Full behaviour: `docs/README_tasks.md`. Classifier: `README_classifier.md` in th
 | Personal boards | #todo-steve / -justin / -thea / -kathi | `1569493103033843822`, `1569493185946853517`, `1569493220151394517`, `1569493240896290816` |
 
 - Each human message in #astra-feedback → classifier `127.0.0.1:13383` → split into pieces → `auto_task` / `review` / `auto_drop` each. The bot never loads the model (no PyTorch in the bot's Python).
-- `auto_task` → wiki task via `/api/tasks` on the wiki backend, posted to #todo with Claim/Unclaim, In Progress, Done, Not a Task. `review` → #human-intervention with a thread and Is a task / Not a task. Every ruling is saved to `task_labels.jsonl` and applies immediately through the overrides file. Retrain after `RETRAIN_LABEL_COUNT` = 50 new labels (Thea trains it herself).
+- `auto_task` → wiki task via `/api/tasks` on the wiki backend, posted to #todo with Claim/Unclaim, In Progress, Done, Not a Task. `review` → #human-intervention with a thread and Is a task / Not a task. Every ruling is saved to `data/task_labels.jsonl` and `data/task_overrides.json` (this checkout; `TASKS_LABELS_PATH` / `TASKS_OVERRIDES_PATH`), and applies immediately: the cog re-decides each returned piece whose normalized text is in its overrides file (`auto_task`/`auto_drop`, trigger `human_override`; `Tasks._apply_overrides`, since 2026-12-12). Before that fix the cog relied on the service reading the same file, but the service reads its own `data/task_overrides.json` in the AstraThought checkout (env `TASK_OVERRIDES_PATH`, no S), so Discord rulings never took effect. The service's file still holds rulings made in the console's Decisions panel. Retrain after `RETRAIN_LABEL_COUNT` = 50 new labels (Thea trains it herself).
 - Claiming moves the embed to the first claimer's personal channel (`PERSONAL_CHANNELS`: theruvial→thea, egami_rorrim→justin, _metronome→steve, kathi.exe→kathi); unclaim sends it back. Done deletes the message (fallback: grey it out).
 - Every 5 minutes (`SYNC_MINUTES`) and on each change: rewrite `data/TODO.md` if changed, and delete #todo messages for tasks done on the wiki.
 - Commands: `/task_add`, `/task_list`, `/task_start`, `/task_done`, `/task_edit`, `/task_delete`, `/todo` (mcdungeons only, ephemeral markdown file), `/task_stats`.
@@ -482,6 +482,12 @@ The sites are public and get constant scanner traffic (visible in `logs/bot.log`
 ## 14. Change log
 
 Newest first. One dated entry per change (finished or in progress; say which, and which branch), by the agent that did the work. Entries before 2026-11-17 were written one per working day.
+
+### 2026-12-12 — Claude Code (Opus 5.5), Discord rulings now take effect (branch `feature/tasks-apply-own-overrides`, not pushed or merged)
+
+- **Why:** found while moving the classifier to Amethyst: the tasks cog writes rulings to `X:\codingShit\Astrabot\data\task_overrides.json` (4480 bytes on 2026-12-12), but the classifier service reads `C:\codingShit\AstraThought\data\task_overrides.json` (37 bytes, unchanged since 2026-11-10), and the env names differ (`TASKS_OVERRIDES_PATH` in the cog, `TASK_OVERRIDES_PATH` in the service). So a piece Thea or the team had ruled on was classified again by the model. Thea asked for the fix.
+- **What:** `Tasks._apply_overrides` in `cogs/tasks.py` reads the cog's overrides file fresh on each message and re-decides each matching piece before routing (§7.2). No change to the service or to where files live. Two tests in `tests/test_tasks.py` (both fail on the old code).
+- **Tested:** `tests/test_tasks.py` 54 passed (Linux, Python 3.13). **Not tested:** the full suite on Golurk, a live message in #astra-feedback.
 
 ### 2026-12-12 — Claude Code (Opus 5.5), the classifier moves to Amethyst (branch `claude/project-thread-23bsgk`, in progress)
 

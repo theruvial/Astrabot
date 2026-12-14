@@ -194,6 +194,12 @@ class SupervisorTests(unittest.TestCase):
 
 
 class WikiSupervisorTests(unittest.TestCase):
+    def test_wiki_is_launched_from_the_checkout_next_to_astrabot(self):
+        checkout = astra_console.ROOT.parent / "Aboard-the-Astra-Wiki"
+        self.assertEqual(astra_console.WIKI_DIR, checkout)
+        service = astra_console.wiki_supervisor(lambda stream, line: None)
+        self.assertEqual(service.cwd, checkout / "Tools" / "wiki" / "backend")
+
     def test_output_goes_to_its_own_pane_and_log(self):
         lines = []
         with tempfile.TemporaryDirectory() as tmp:

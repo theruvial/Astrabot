@@ -102,7 +102,7 @@ ROOT = Path(__file__).resolve().parent
 # Drive (G:) to X:\codingShit, because a Drive remount kept killing the bot's
 # watcher (DESIGN.md section 8); a path next to ROOT works before and after.
 ABSLOGIN_DIR = ROOT.parent / "absLogin"
-WIKI_DIR = Path(r"C:\codingShit\Aboard-the-Astra-Wiki")
+WIKI_DIR = ROOT.parent / "Aboard-the-Astra-Wiki"
 WIKI_BACKEND = WIKI_DIR / "Tools" / "wiki" / "backend"
 CLASSIFIER_DIR = Path(r"C:\codingShit\AstraThought")
 CLASSIFIER_SERVICE = CLASSIFIER_DIR / "classifier_service.py"

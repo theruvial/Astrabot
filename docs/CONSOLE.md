@@ -97,7 +97,12 @@ a game server is never ended without its stop commands). An added service can
 therefore still be running after a force-close. Check Task Manager before you
 start it again.
 
-## Where the wiki's task list lives
+## Wiki checkout and task list
+
+The console launches and updates the sibling checkout
+`..\Aboard-the-Astra-Wiki` (on Golurk, `X:\codingShit\Aboard-the-Astra-Wiki`).
+Keep the live task list separate. The configured path on Golurk uses the
+`C:\codingShit\astra-wiki-data` junction to `C:\codingShit\Projects\Astra\astra-wiki-data`.
 
 By default the wiki backend keeps `tasks.json` inside its own checkout
 (`Tools\wiki\backend\data\`), so moving, re-cloning or cleaning that folder can

@@ -139,7 +139,7 @@ crashes the bot and never retries in a loop.
 
 1. The classifier service must be running (the Golurk Console's Classifier pane;
    see the [AstraThought repo](https://github.com/theruvial/AstraThought),
-   `classifier_service.py`, and `DESIGN.md` §8 for running it on Amethyst).
+   `classifier_service.py`, and `docs/CONSOLE_INTERNALS.md` for running it on Amethyst).
 2. Set the variables above that differ from the defaults, at least
    `WIKI_API_KEY` (never paste the real key in chat):
 

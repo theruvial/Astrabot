@@ -41,7 +41,7 @@ Built with Python and discord.py 2.x, with SQLite for storage (PostgreSQL until 
 
 ### Golurk-Agent
 - A Discord interface for my local agent. It answers questions, manages timers and sends requests to Home Assistant for allowlisted users in a configured channel, its threads, or DMs.
-- Enable it with `golurk_agent` in the `cogs` list. The `/ha` commands include `ask`, `reset` and `reload`. Setup and access settings are in [DESIGN.md §7.10](DESIGN.md#710-golurk-agent-cogsgolurk_agentpy).
+- Enable it with `golurk_agent` in the `cogs` list. The `/ha` commands include `ask`, `reset` and `reload`. Setup and access settings are in [docs/cogs/golurk_agent.md](docs/cogs/golurk_agent.md).
 
 ### Golurk Console
 - A desktop control panel (`startConsole.bat`) that runs the bot, the audiobook site, absLogin, the wiki backend and the classifier, each with its own live output pane and restart button. Any other program can be added in Settings.
@@ -79,7 +79,7 @@ The tests cover the tasks cog, audiobooks, the library and torrent watchers, sel
 
 ## Project notes
 
-[DESIGN.md](DESIGN.md) is the running record of how everything fits together, for me and for the AI agents that work on the bot. Agents start there ([AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md)).
+[DESIGN.md](DESIGN.md) is the overview of how everything fits together, and links to the details in `docs/`. AI agents start with the rules in [AGENTS.md](AGENTS.md).
 
 ## License
 

@@ -1,0 +1,12 @@
+#!/bin/sh
+. "$(dirname "$0")/rules.sh"
+check_commit_branch
+
+# A file .gitignore covers can only be staged with "git add -f". Those are secrets,
+# databases, logs and build output.
+ignored=$(git diff --cached --name-only --diff-filter=A | git check-ignore --no-index --stdin)
+if [ -n "$ignored" ] && ! approved; then
+    refuse "these new files are git-ignored and must not be committed:" "$ignored" \
+        "Unstage them: git restore --staged <file>"
+fi
+exit 0

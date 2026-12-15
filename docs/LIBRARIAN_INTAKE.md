@@ -1,8 +1,8 @@
 # Librarian intake: how the Automated Librarian talks to the bot
 
-This is the contract between Astrabot (Windows PC, 192.168.4.80) and the
+This is the contract between Astrabot (Windows PC, `<bot-host>`) and the
 Automated Librarian (`automated-librarian/` in this repo, run on the Ubuntu
-server, 192.168.4.74). The bot side lives in `cogs/audiobooks_intake.py`, the
+server, `<ubuntu-server>`). The bot side lives in `cogs/audiobooks_intake.py`, the
 librarian side in `automated-librarian/intake.py` and `integrity.py`.
 
 ## Why it exists
@@ -33,7 +33,7 @@ need nothing on the requests side.
 
 ## The call
 
-`POST http://192.168.4.80:13385/intake/books`
+`POST http://<bot-host>:13385/intake/books`
 
 Headers:
 
@@ -97,7 +97,7 @@ Use it to test the connection.
 
 ## The final check result
 
-`POST http://192.168.4.80:13385/intake/checked`, same headers and security.
+`POST http://<bot-host>:13385/intake/checked`, same headers and security.
 
 ```json
 {
@@ -138,11 +138,11 @@ without the endpoint answers 404; the librarian then drops the result.
   `X-Forwarded-Host`/`-Proto` is refused. nginx runs on the librarian's own
   server, so the bot cannot tell proxied public traffic apart by address alone.
 - The peer address must be in `audiobooks.intake.allowed_ips` (default
-  `["192.168.4.74"]`).
+  `["<ubuntu-server>"]`).
 - The secret is compared in constant time. Without a secret, the intake does
   not start.
 - Windows Firewall on the PC must allow inbound TCP 13385, ideally only from
-  192.168.4.74.
+  `<ubuntu-server>`.
 
 ## Turning it on
 
@@ -155,7 +155,7 @@ On the PC, in `config.json` under `audiobooks`:
     "host": "0.0.0.0",
     "port": 13385,
     "secret": "",
-    "allowed_ips": ["192.168.4.74"]
+    "allowed_ips": ["<ubuntu-server>"]
 }
 ```
 

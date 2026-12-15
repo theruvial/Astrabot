@@ -27,7 +27,7 @@
         "torrents": {
             "enabled": false,
             "dry_run": true,
-            "url": "http://192.168.4.74:9092/transmission/rpc",
+            "url": "http://192.0.2.10:9092/transmission/rpc",
             "username": "",
             "password": "",
             "interval_seconds": 120
@@ -48,7 +48,7 @@
             "port": 13385,
             "secret": "",
             "_secret_note": "Leave secret blank to use the AUDIOBOOKS_INTAKE_SECRET environment variable. The Automated Librarian on the Ubuntu server sends the same value.",
-            "allowed_ips": ["192.168.4.74"]
+            "allowed_ips": ["192.0.2.10"]
         }
     },
     "golurk_agent": {

@@ -18,3 +18,8 @@ thi.db
 backups/
 *.bak
 data/
+# Agents' worktrees
+.claude/worktrees/
+
+# Thea's private notes (network, security): never in this public repo
+*private-notes*

@@ -1,0 +1,2 @@
+# Git hooks must keep LF or sh can't run them on Linux.
+.githooks/* text eol=lf

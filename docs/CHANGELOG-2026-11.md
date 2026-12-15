@@ -122,13 +122,13 @@ Archived from `DESIGN.md` §14 on 2026-12-12 (Thea chose to keep these entries i
 
 ### 2026-11-25 — Claude Code (Opus 5.5), Golurk Console: Strata pane monitors the laptop's server (branch `feature/strata-remote-monitor`, merged into master and pushed 2026-11-25)
 
-- **Why:** Thea moved the model server to the laptop (192.168.4.29) and asked for the console's Strata monitor to show that one. `strata.py monitor --url http://192.168.4.29:8080` refuses: "remote monitoring requires HTTPS or a local SSH tunnel".
+- **Why:** Thea moved the model server to the laptop (`<laptop>`) and asked for the console's Strata monitor to show that one. `strata.py monitor --url http://<laptop>:8080` refuses: "remote monitoring requires HTTPS or a local SSH tunnel".
 - **What:** `console_strata`: `remote_of`, `tunnel_argv`, `port_open`, `Tunnel`, and `monitor_argv(folder, url=None)`. `console_services`: `strata` gains `ssh`, `port`, `tunnel_port`. `astra_console`: the tunnel opens before the monitor, the title says the host, Start / Stop / Restart are hidden in remote mode, and the tunnel closes on close, relaunch and exit. CONSOLE.md has the setup. 8 new tests; full suite 459 passing. Checked live: the tunnel opens in about 1 s, the embedded pane shows the laptop's monitor (RTX 3060 Laptop GPU, model READY), the port is free after exit. Thea's `console.json` now has `"strata": {"ssh": "laptop"}` (ignored by master's code until this merges).
 - **State:** merged into master and pushed. The running console picks it up on its next start.
 
 ### 2026-11-25 — Claude Code (Opus 5.5), Home Assistant cog: `/ha reload` re-reads config.json (branch `fix/ha-reload-config`, merged into master and pushed 2026-11-25)
 
-- **Why:** Thea moved the model server to another PC (`homeassistant.llm_url` is now `http://192.168.4.29:8080/v1`). `/ha reload` re-imported the cog and agent but took its settings from `from config import config`, the dict `config.py` loaded once at bot start, so the new URL needed a full restart.
+- **Why:** Thea moved the model server to another PC (`homeassistant.llm_url` is now `http://<laptop>:8080/v1`). `/ha reload` re-imported the cog and agent but took its settings from `from config import config`, the dict `config.py` loaded once at bot start, so the new URL needed a full restart.
 - **What:** `read_config(path="config.json")` reads the file from disk; `HomeAssistant.__init__` uses it when no settings are passed. A file that doesn't parse raises, so the reload fails and the old cog keeps running. `reload_report` now names the model server (`llm_url`, or "the agent's default"). Other cogs still use the cached `config`. 2 new tests and a wider report test (76 in `test_homeassistant`); full suite 451 passing.
 - **State:** merged into master and pushed. The running bot needs one restart to get this code; after that `/ha reload` picks up config changes.
 
@@ -281,7 +281,7 @@ Archived from `DESIGN.md` §14 on 2026-12-12 (Thea chose to keep these entries i
 
 ### 2026-11-20 — Claude Code (Opus 5.5), intake secret on the host
 
-- Generated the watcher intake secret and stored it as the user environment variable `AUDIOBOOKS_INTAKE_SECRET` and in `codingShit/intakeSecret.txt` on the Drive for the Ubuntu watcher (value never printed or recorded). Added `audiobooks.intake` to the host `config.json` (backup `config.json.bak`), then turned dry run off at Thea's request. Thea added the firewall rule "Astrabot watcher intake" (inbound TCP 13385 from 192.168.4.74 only; checked). Console restart: done the same morning (see the 2026-11-21 entry).
+- Generated the watcher intake secret and stored it as the user environment variable `AUDIOBOOKS_INTAKE_SECRET` and in a private file for the Ubuntu watcher (value never printed or recorded). Added `audiobooks.intake` to the host `config.json` (backup `config.json.bak`), then turned dry run off at Thea's request. Thea added the firewall rule "Astrabot watcher intake" (inbound TCP 13385 from `<ubuntu-server>` only; checked). Console restart: done the same morning (see the 2026-11-21 entry).
 - State: merged into `master` and pushed (2026-11-20).
 
 ### 2026-11-20 — Claude Code (Opus 5.5), watcher intake (branch `feature/watcher-intake`)

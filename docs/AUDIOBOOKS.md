@@ -1,7 +1,7 @@
 # Audiobook requests
 
 How the audiobook request feature behaves, for Thea and for anyone using it.
-Code, configuration keys and internals are in `DESIGN.md` §4.1 and §7.1; the
+Internals are in [cogs/audiobooks.md](cogs/audiobooks.md), configuration keys in `DESIGN.md` §4.1; the
 contract with the Automated Librarian is in [LIBRARIAN_INTAKE.md](LIBRARIAN_INTAKE.md).
 
 ## The website (requests.theruvial.com)

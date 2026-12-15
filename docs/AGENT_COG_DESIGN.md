@@ -12,7 +12,7 @@ and memory. Use it when upgrading to the agent version that exposes the new chat
 ```
 Discord user ──message──▶ bot (discord.py) ──▶ HAAgent cog ──await agent.chat()──▶ ha_agent
                                                                                     ├─▶ Ollama  http://localhost:11434  (Qwen3.5-4B)
-                                                                                    └─▶ Home Assistant REST  http://192.168.4.229
+                                                                                    └─▶ Home Assistant REST  http://<home-assistant>
 Discord user ◀──reply + buttons── cog ◀──────────── Reply(text, actions) ◀──────────┘
 ```
 
@@ -33,7 +33,7 @@ Discord user ◀──reply + buttons── cog ◀─────────�
    | Variable | Required | Default |
    |---|---|---|
    | `HA_TOKEN` | yes | an HA long-lived access token, created by Thea. Never commit it or log it. |
-   | `HA_URL` | no | `http://192.168.4.229` (this HA serves on port 80, not 8123) |
+   | `HA_URL` | no | `http://<home-assistant>` (this HA serves on port 80, not 8123) |
    | `HA_AGENT_LLM_URL` | no | `http://127.0.0.1:8080/v1` (Strata). A URL ending in `/v1` is spoken to as OpenAI-compatible; anything else (e.g. `http://localhost:11434`) as Ollama. `OLLAMA_URL` is read too, as the old name. |
    | `HA_AGENT_MODEL` | no | `qwen3.8-flash-next-coder-iq1_m` (Strata serves whatever it loaded; the name only matters for Ollama) |
    | `HA_AGENT_LLM_KEY` | no | API key for the model server; Strata on `--access local` needs none |

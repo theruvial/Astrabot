@@ -37,24 +37,24 @@ A personal Discord bot (discord.py 2.7, slash commands, SQLite) running since 20
 startConsole.bat ──> astra_console.py (Golurk Console, tkinter)
                        ├─ bot.py  (py -3.14 -u)            Discord gateway
                        │    ├─ cogs.audiobooks ── aiohttp web UI :13380 (requests.theruvial.com)
-                       │    │     ├─ TorrentWatcher  → Transmission RPC 192.168.4.74:9092
+                       │    │     ├─ TorrentWatcher  → Transmission RPC <ubuntu-server>:9092
                        │    │     ├─ LibraryWatcher  → Audiobookshelf audio.theruvial.com
-                       │    │     └─ intake :13385   ← Automated Librarian on 192.168.4.74 (private, secret)
+                       │    │     └─ intake :13385   ← Automated Librarian on <ubuntu-server> (private, secret)
                        │    ├─ cogs.portfolio  ── aiohttp :13384 (theruvial.com), polls GitHub CV
                        │    ├─ cogs.tasks      → classifier :13383, wiki backend :13382
                        │    ├─ cogs.wiki       → wiki backend :13382
                        │    ├─ cogs.music / cogs.clip → yt-dlp + FFmpeg → voice
                        │    ├─ cogs.moderation (polls logs/*.flag every 2 s)
                        │    ├─ cogs.selfupdate (git fetch/pull every 15 min)
-                       │    └─ cogs.golurk_agent → ha_agent → Ollama 127.0.0.1:11434 + Home Assistant 192.168.4.229 (port 80)
+                       │    └─ cogs.golurk_agent → ha_agent → Ollama 127.0.0.1:11434 + Home Assistant <home-assistant> (port 80)
                        ├─ absLogin app.py                 :13381 (audio.theruvial.com/signup)
                        ├─ wiki backend server.py          :13382 (Aboard the Astra repo, loopback)
                        ├─ AstraThought classifier         :13383 (separate repo + venv; or an SSH tunnel to it on Amethyst, `classifier.ssh`)
                        └─ extra services from console.json (e.g. Dragonwilds server)
-nginx on 192.168.4.74 terminates TLS and proxies the public hostnames to 192.168.4.80.
+nginx on <ubuntu-server> terminates TLS and proxies the public hostnames to <bot-host>.
 ```
 
-Bot host: Windows 11, **192.168.4.80**, checkout `X:\codingShit\Astrabot` (local NTFS disk `extraShitMkX`; moved off Google Drive `G:\My Drive\codingShit\Astrabot` on 2026-12-09, see §8 and §14), with `absLogin` next to it in `X:\codingShit\absLogin`. The Startup folder's `Golurk Console.bat` starts it. Nginx/Audiobookshelf/Transmission host: Ubuntu `thea-ubuntu-server`, **192.168.4.74**.
+Bot host: Windows 11, **`<bot-host>`**, checkout `X:\codingShit\Astrabot` (local NTFS disk `extraShitMkX`; moved off Google Drive `G:\My Drive\codingShit\Astrabot` on 2026-12-09, see §8 and §14), with `absLogin` next to it in `X:\codingShit\absLogin`. The Startup folder's `Golurk Console.bat` starts it. Nginx/Audiobookshelf/Transmission host: Ubuntu `thea-ubuntu-server`, **`<ubuntu-server>`**.
 
 ### 1.3 Who wrote what
 
@@ -180,7 +180,7 @@ All settings are in the host's `config.json` (untracked; `config.example.json` s
 | `be_webhook`, `bl_webhook`, `gd_webhook` | legacy house | webhook URLs (secrets) |
 | `savedClipsChannel`, `roles`... | | the zeroed keys in the example are legacy placeholders |
 
-Known non-secret host values: guild `454792201633792001`, requests channel `1565347062965477386`, admin user `151408413744693248`, trusted proxy `192.168.4.74`, admin network `192.168.4.0/24`.
+Addresses in angle brackets, here and in `docs/`, stand for real ones in Thea's private notes. Known non-secret host values: guild `454792201633792001`, requests channel `1565347062965477386`, admin user `151408413744693248`, trusted proxy `<ubuntu-server>`, admin network `<home-network>`.
 
 ### 4.2 Environment variables
 

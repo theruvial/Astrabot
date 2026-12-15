@@ -1,0 +1,4 @@
+#!/bin/sh
+. "$(dirname "$0")/rules.sh"
+check_commit_branch
+exit 0

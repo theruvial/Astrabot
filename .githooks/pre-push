@@ -1,0 +1,15 @@
+#!/bin/sh
+. "$(dirname "$0")/rules.sh"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in refs/heads/*) branch=${remote_ref#refs/heads/} ;; *) continue ;; esac
+    if is_main "$branch"; then
+        approved || refuse "this would push to '$branch'." \
+            "Only if Thea approved this exact push: git -c rules.approved=true push ..."
+        continue
+    fi
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac          # deleting a branch is fine
+    case "$remote_sha" in *[!0]*) continue ;; esac               # it is already on the remote
+    name_ok "$branch" || bad_name "$branch"
+done
+exit 0

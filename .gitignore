@@ -18,3 +18,5 @@ thi.db
 backups/
 *.bak
 data/
+# Agents' worktrees
+.claude/worktrees/

@@ -9,10 +9,11 @@ import sys
 import tempfile
 import time
 import zipfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
+import console_job
 from console_services import load_console_config, write_json_atomic
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +22,20 @@ SESSION_ENV = "ASTRABOT_CONSOLE_SESSION"
 TRIAL_ENV = "ASTRABOT_DEPLOY_TRIAL"
 DEPLOY_EXIT = 97
 WATCHDOG_EXIT = 98
+BOT_MODE = "--bot"
+# The dashboard's graceful-stop request for bot mode (logs/bot-stop.request):
+# the launcher removes it, asks the runner to stop and exits without starting
+# anything again. Fixed path, because the session folder is a temp dir the
+# dashboard cannot know.
+STOP_REQUEST = "bot-stop.request"
+# How long the launcher waits for the runner to confirm a requested stop.
+# The runner ends the bot's tree and waits up to STOP_GRACE_SECONDS for it.
+STOP_CONFIRM_SECONDS = 60
+# The dashboard counts the launcher as running as soon as its process exists,
+# so a stop can be asked for while Python is still importing. Only a request
+# older than that is left over from an earlier run.
+STARTED = time.time()
+STOP_STALE_SECONDS = 5
 POLL_SECONDS = 60
 BACKUP_RETRY_SECONDS = 3600
 HEALTH_SECONDS = 180
@@ -29,12 +44,13 @@ REVISION = re.compile(r"[0-9a-f]{40}")
 BACKUP_NAME = re.compile(r"astrabot-pre-update-\d{8}-\d{6}-\d{6}\.zip")
 CONTROL_FILES = (
     "requirements.txt", "console_deploy.py", "console_services.py", "console_job.py",
-    "astra_console.py", "startConsole.bat", "startBot.bat",
+    "astra_console.py", "bot_deploy.py", "startConsole.bat", "startBot.bat",
 )
 TESTS = (
     "test_startup_cogs.py", "test_selfupdate.py", "test_audiobooks.py",
     "test_audiobooks_security.py", "test_portfolio_cv.py", "test_tasks.py",
     "test_portfolio_cog.py", "test_golurk_console.py", "test_console_deploy.py",
+    "test_bot_deploy_mode.py",
 )
 TASK_DATA = {
     "TASKS_LABELS_PATH": "task_labels.jsonl",
@@ -218,6 +234,13 @@ class Launcher:
         # Set by watch() when the console exited without confirming a stop it
         # was asked for: run() then starts the old code again.
         self.relaunch = False
+        # Set when a dashboard stop request ended the trial or the watch:
+        # run() ends without starting anything again.
+        self.stopped = False
+        # In bot mode, the exit code the launcher ends with: the bot's own
+        # code when the bot ends without a stop request (the dashboard helper
+        # applies its own crash rule). Console mode keeps returning 0.
+        self.exit_code = 0
 
     def log(self, message):
         with (self.logs / "deployment.log").open("a", encoding="utf-8") as file:
@@ -228,7 +251,13 @@ class Launcher:
         write_json_atomic(self.state_path, state)
         self.state = state
 
-    def recover(self):
+    def recover(self, reject=True):
+        """Roll a pending deployment back to the previous revision.
+
+        ``reject`` records the candidate as rejected (a failed trial). A
+        dashboard stop request ends a trial without anyone finding fault with
+        the candidate, so it recovers with ``reject=False``.
+        """
         previous, candidate = self.state["pending"]
         if not all(isinstance(ref, str) and REVISION.fullmatch(ref)
                    for ref in (previous, candidate)):
@@ -239,8 +268,9 @@ class Launcher:
             require_git(self.root, "reset", "--keep", previous)
         elif current != previous:
             raise DeploymentError("Deployment recovery found an unexpected checkout revision.")
-        self.save(pending=None, rejected=candidate)
-        self.log(f"Recovered code to {previous[:12]}. Candidate {candidate[:12]} was rejected.")
+        self.save(pending=None, rejected=candidate if reject else None)
+        note = (f" Candidate {candidate[:12]} was rejected." if reject else "")
+        self.log(f"Recovered code to {previous[:12]}.{note}")
 
     def apply(self, previous, candidate):
         require_checkout(self.root, previous)
@@ -250,15 +280,113 @@ class Launcher:
         require_git(self.root, "merge", "--ff-only", "--no-overwrite-ignore", candidate)
         self.log(f"Starting candidate {candidate[:12]} after verifying its backup.")
 
+    def bot_target(self):
+        """The program this launcher starts: the console, or the bot-only runner."""
+        return self.root / ("bot_deploy.py" if BOT_MODE in self.flags else "astra_console.py")
+
     def launch(self, session, trial):
         env = dict(os.environ, **{SESSION_ENV: str(session), TRIAL_ENV: str(int(trial))})
-        return subprocess.Popen([sys.executable, str(self.root / "astra_console.py"), *self.flags],
-                                cwd=self.root, env=env, stdin=subprocess.DEVNULL)
+        # --bot is the launcher's own flag: bot_target() reads it from self.flags,
+        # but the runner takes no arguments, so it is stripped here.
+        flags = [flag for flag in self.flags if flag != BOT_MODE]
+        process = subprocess.Popen([sys.executable, str(self.bot_target()), *flags],
+                                   cwd=self.root, env=env, stdin=subprocess.DEVNULL)
+        if BOT_MODE in self.flags:
+            # Tie the runner to this launcher's job object: when the launcher
+            # is killed, the runner and the bot end with it, so a second
+            # launcher cannot take both locks and start a second bot.
+            problem = console_job.tie(process)
+            if problem:
+                # The runner would live on without a launcher (and with the
+                # bot): end its whole tree and wait for it before raising.
+                self._end_tree(process)
+                raise DeploymentError(
+                    f"The bot-only runner cannot be tied to this launcher: {problem}")
+        return process
+
+    def _end_tree(self, process):
+        """End a started runner's whole tree and wait for it (bot mode).
+
+        The same as ``bot_deploy._kill_tree``: ``taskkill /F /T`` ends the
+        runner and the bot it started at once, ``process.kill()`` is the
+        fallback, and the wait makes sure nothing is left running.
+        """
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                           capture_output=True, stdin=subprocess.DEVNULL,
+                           creationflags=NO_WINDOW, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if process.poll() is None:
+            try:
+                process.kill()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+
+    def stop_request(self):
+        """The dashboard's graceful-stop request file (bot mode only)."""
+        return self.logs / STOP_REQUEST
+
+    def take_stop_request(self):
+        """Remove a pending stop request and say whether one was there."""
+        path = self.stop_request()
+        if not path.exists():
+            return False
+        # A scanner can hold the new file for a moment. The stop still counts,
+        # and the next start clears a file that could not be deleted.
+        with suppress(PermissionError):
+            path.unlink(missing_ok=True)
+        return True
+
+    def clear_stale_stop(self):
+        """Delete a request from an earlier run and keep one meant for this run."""
+        path = self.stop_request()
+        if path.exists() and path.stat().st_mtime < STARTED - STOP_STALE_SECONDS:
+            path.unlink(missing_ok=True)
+
+    def confirm_stop(self, process, session):
+        """Ask the runner to stop and wait for it. True when it confirmed.
+
+        The runner ends the bot's whole tree and exits DEPLOY_EXIT (97) when
+        the stop is confirmed, whatever the bot's own exit code; 1 means it
+        could not confirm the bot ended.
+        """
+        (session / "stop").touch()
+        try:
+            result = process.wait(timeout=STOP_CONFIRM_SECONDS)
+        except subprocess.TimeoutExpired:
+            result = None
+        if result != DEPLOY_EXIT:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            return False
+        return True
+
+    def stop_requested(self):
+        """True while the dashboard's stop request file is there."""
+        return BOT_MODE in self.flags and self.stop_request().exists()
 
     def watch(self, process, session):
         next_check = max(time.monotonic() + POLL_SECONDS, self.retry_at)
         last_error = None
         while process.poll() is None:
+            if BOT_MODE in self.flags and self.take_stop_request():
+                # The dashboard asked for a graceful stop: confirm it and end
+                # the launcher without starting anything again.
+                self.log("Stop requested by the dashboard.")
+                if not self.confirm_stop(process, session):
+                    # The stop was not confirmed: end the launcher with 1,
+                    # set here and not read from the runner's return code.
+                    self.log("The runner did not confirm the stop.")
+                    self.exit_code = 1
+                    return None
+                self.stopped = True
+                return None
             request = session / "check"
             manual = request.exists()
             if manual or time.monotonic() >= next_check:
@@ -272,6 +400,17 @@ class Launcher:
                         continue
                     verify_candidate(self.root, candidate[1])
                     last_error = None
+                    if BOT_MODE in self.flags and self.take_stop_request():
+                        # The dashboard asked for a stop while the candidate
+                        # was being verified: take it like any other stop and
+                        # end the launcher WITHOUT applying the candidate.
+                        self.log("Stop requested by the dashboard during verification.")
+                        if not self.confirm_stop(process, session):
+                            self.log("The runner did not confirm the stop.")
+                            self.exit_code = 1
+                            return None
+                        self.stopped = True
+                        return None
                 except (DeploymentError, OSError, subprocess.SubprocessError) as exc:
                     reason = str(exc) if isinstance(exc, DeploymentError) else type(exc).__name__
                     if reason != last_error:
@@ -282,7 +421,21 @@ class Launcher:
                     break
                 self.log(f"Candidate {candidate[1][:12]} passed verification. Requesting shutdown.")
                 (session / "stop").touch()
-                result = process.wait()
+                if BOT_MODE in self.flags:
+                    # Bot mode: the runner confirms the stop with DEPLOY_EXIT
+                    # (97) or ends with 1; a stop it does not confirm in time
+                    # is treated as unconfirmed, like the console's rule.
+                    try:
+                        result = process.wait(timeout=STOP_CONFIRM_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                        result = 1
+                else:
+                    # Console mode is exactly as on master: the console may
+                    # take up to 90 s to stop its services, so wait for it
+                    # with no timeout and no kill.
+                    result = process.wait()
                 if result == DEPLOY_EXIT:
                     return candidate
                 if result:
@@ -302,6 +455,18 @@ class Launcher:
         stable_since = time.monotonic()
         ready_pid = ""
         while process.poll() is None and time.monotonic() < deadline:
+            if BOT_MODE in self.flags and self.take_stop_request():
+                # The dashboard asked for a graceful stop during the trial:
+                # take the request, confirm it, then end the trial without
+                # rejecting the candidate (nobody found fault with it).
+                self.log("Stop requested by the dashboard during the trial.")
+                if not self.confirm_stop(process, session):
+                    # The stop was not confirmed: end the launcher with 1,
+                    # set here and not read from the runner's return code.
+                    self.log("The runner did not confirm the stop.")
+                    self.exit_code = 1
+                self.stopped = True
+                return False
             try:
                 ready = session / "ready"
                 pid = ready.read_text(encoding="ascii")
@@ -334,7 +499,9 @@ class Launcher:
                 session = Path(temp)
                 try:
                     process = self.launch(session, trial)
-                except OSError:
+                except (OSError, DeploymentError):
+                    # A bot-mode launcher that cannot tie its runner to the
+                    # job object refuses to go on (the bot would outlive it).
                     if not trial:
                         raise
                     self.log("The candidate console could not start.")
@@ -343,6 +510,13 @@ class Launcher:
                     continue
                 if trial:
                     if not self.validate_trial(process, session):
+                        if self.stopped:
+                            # A dashboard stop request ended the trial: the
+                            # candidate is not rejected (nobody found fault
+                            # with it), but the code goes back to the
+                            # previous revision.
+                            self.recover(reject=False)
+                            return
                         self.recover()
                         trial = False
                         continue
@@ -355,11 +529,27 @@ class Launcher:
                         self.log("Could not prune old deployment backups.")
                 candidate = self.watch(process, session)
                 if candidate is None:
+                    if self.stopped:
+                        return
                     if process.returncode == WATCHDOG_EXIT or self.relaunch:
                         self.relaunch = False
                         trial = False
                         continue
+                    if BOT_MODE in self.flags and process.returncode:
+                        # The bot ended without a stop request: end the
+                        # launcher with the bot's own code. The dashboard
+                        # helper applies its own crash rule; the launcher
+                        # does not restart the bot itself.
+                        self.exit_code = process.returncode
                     return
+            if BOT_MODE in self.flags and self.take_stop_request():
+                # A stop request arrived while the candidate was being
+                # verified: the bot has already stopped (watch() touched the
+                # session stop and waited for the runner), so end the
+                # launcher without applying the candidate.
+                self.log("Stop requested by the dashboard; the candidate was not applied.")
+                self.stopped = True
+                return
             try:
                 self.apply(*candidate)
                 trial = True
@@ -378,14 +568,32 @@ def main():
     settings = config["deployment"]
     if "--check-standalone" in sys.argv:
         return int(settings["enabled"] or bool(note))
+    # --bot stays in flags so Launcher.bot_target() can see it; launch()
+    # strips it before starting the runner, which takes no arguments.
     flags = sys.argv[1:]
-    if not settings["enabled"] and not (ROOT / "logs" / "deployment-state.json").exists():
-        return subprocess.call([sys.executable, str(ROOT / "astra_console.py"), *flags],
-                               cwd=ROOT, stdin=subprocess.DEVNULL)
+    bot_mode = BOT_MODE in sys.argv[1:]
     launcher = Launcher(ROOT, None, flags)
-    launcher.logs.mkdir(exist_ok=True)
+    if bot_mode:
+        # Bot mode needs logs/ for the stop request and the state file.
+        launcher.logs.mkdir(exist_ok=True)
+    if not settings["enabled"] and not (ROOT / "logs" / "deployment-state.json").exists():
+        if bot_mode:
+            print("Guarded deployment is off: set deployment.enabled to true in "
+                  "console.json to start the bot.", file=sys.stderr)
+            return 1
+        # Console mode with deployment off is exactly as on master: no logs/
+        # is created here.
+        target = ROOT / "astra_console.py"
+        return subprocess.call([sys.executable, str(target), *[f for f in flags if f != BOT_MODE]],
+                               cwd=ROOT, stdin=subprocess.DEVNULL)
     try:
         with deployment_lock(launcher.logs / "deployment.lock"):
+            if bot_mode:
+                # A stale dashboard stop request must not end the next run.
+                # It is deleted only while this lock is held, so a second
+                # launcher that is about to be refused cannot delete a
+                # request meant for the first one.
+                launcher.clear_stale_stop()
             # A GUI can outlive a force-closed launcher. It must stop before
             # the next launcher recovers a pending update or starts services.
             with deployment_lock(launcher.logs / "console-active.lock"):
@@ -394,7 +602,12 @@ def main():
                 if launcher.state.get("pending"):
                     launcher.recover()
             if not settings["enabled"]:
-                return subprocess.call([sys.executable, str(ROOT / "astra_console.py"), *flags],
+                if bot_mode:
+                    print("Guarded deployment is off: set deployment.enabled to true in "
+                          "console.json to start the bot.", file=sys.stderr)
+                    return 1
+                target = ROOT / "astra_console.py"
+                return subprocess.call([sys.executable, str(target), *[f for f in flags if f != BOT_MODE]],
                                        cwd=ROOT, stdin=subprocess.DEVNULL)
             launcher.destination = backup_path(ROOT, settings["backup_dir"])
             launcher.run()
@@ -402,7 +615,7 @@ def main():
         reason = str(exc) if isinstance(exc, DeploymentError) else type(exc).__name__
         launcher.log(f"Deployment launcher stopped. {reason}")
         return 1
-    return 0
+    return launcher.exit_code
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,10 @@ import console_deploy as deploy
 from console_services import build_saved_config
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# The git-backed tests below need a real git binary; where there is none
+# (for example a sandbox image) they skip, and are reported as skipped.
+NEEDS_GIT = unittest.skipUnless(shutil.which("git"), "needs a real git binary")
 
 
 class DeploymentTests(unittest.TestCase):
@@ -52,6 +57,7 @@ class DeploymentTests(unittest.TestCase):
         (self.root / "thi.db").write_bytes(b"local runtime data")
         return previous, candidate
 
+    @NEEDS_GIT
     def test_exact_candidate_recovery_preserves_runtime_data_and_rejects_retry(self):
         previous, candidate = self.fixture()
         launcher = deploy.Launcher(self.root, self.backups, [])
@@ -66,12 +72,14 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual((self.root / "thi.db").read_bytes(), b"local runtime data")
         self.assertIsNone(deploy.find_candidate(self.root, launcher.state["rejected"]))
 
+    @NEEDS_GIT
     def test_dirty_checkout_blocks_update(self):
         self.fixture()
         (self.root / "code.py").write_text("VERSION = 'local'\n", encoding="utf-8")
         with self.assertRaisesRegex(deploy.DeploymentError, "clean master"):
             deploy.find_candidate(self.root, None)
 
+    @NEEDS_GIT
     def test_verification_runs_the_committed_snapshot(self):
         self.fixture()
         tests = self.root / "tests"
@@ -93,6 +101,7 @@ class DeploymentTests(unittest.TestCase):
         with patch.object(deploy, "TESTS", (check.name,)):
             deploy.verify_candidate(self.root, revision)
 
+    @NEEDS_GIT
     def test_backup_failure_aborts_before_git_or_pending_state_changes(self):
         previous, candidate = self.fixture()
         launcher = deploy.Launcher(self.root, self.backups, [])
@@ -103,6 +112,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), previous)
         self.assertFalse(launcher.state_path.exists())
 
+    @NEEDS_GIT
     def test_backup_includes_custom_database_wal_and_excludes_credentials(self):
         (self.root / "config.json").write_text('{"db":"custom"}', encoding="utf-8")
         (self.root / "custom.db").write_bytes(b"db")

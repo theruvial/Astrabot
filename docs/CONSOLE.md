@@ -173,6 +173,26 @@ Added services are saved in `console.json` next to the console. That file is not
 committed. `console.example.json` shows the format, including a RuneScape:
 Dragonwilds entry.
 
+## Bot-only mode (dashboard helper)
+
+`console_deploy.py --bot` runs the same guarded deployment launcher, but starts
+only the bot (`bot_deploy.py` → `bot.py`) instead of the console: no console
+window, no absLogin, wiki backend, classifier, Librarian, remote feed or added
+services. It is for hosts where a dashboard helper supervises the bot directly.
+Everything else is unchanged: candidate verification, the 180-second trial
+window, backup, rollback, rejected-candidate rules, and the 97/98 exit codes.
+Neither the runner nor the launcher ever restarts the bot: a crashed bot ends
+the launcher with the bot's own exit code, and the dashboard helper decides
+whether to restart. To stop the bot cleanly, create `logs/bot-stop.request`
+(a fixed file the dashboard can know; the session folder is a temp directory
+it cannot see). The launcher removes it, asks the runner to stop, waits for
+confirmation, and exits without starting anything again; the runner ends the
+bot's whole tree and exits 97.
+The launcher ties the runner to its own job object and the runner holds
+`logs/console-active.lock`, so killing the launcher takes the runner and bot
+with it. Without the flag, `console_deploy.py` and `startConsole.bat` behave
+exactly as before.
+
 ## RuneScape: Dragonwilds server
 
 From public setup guides (not Jagex documentation, so check against the official

@@ -17,13 +17,18 @@ os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 startup_extensions = extensions_from_config(config)
 
 
-@app_commands.command(name="stop", description="Stop your Golurk-Agent requests.")
+@app_commands.command(name="stop", description="Stop your Golurk-Agent requests or stop music.")
 @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
 async def stop(interaction: discord.Interaction) -> None:
     bot = interaction.client
     agent = bot.get_cog("Golurk-Agent")
 
     if agent is not None and await agent.stop_here(interaction):
+        return
+
+    music = bot.get_cog("Music")
+    if music is not None and interaction.guild is not None:
+        await music.stop(interaction)
         return
 
     await interaction.response.send_message("Stop is unavailable here.", ephemeral=True)

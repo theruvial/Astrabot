@@ -1,182 +1,267 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thea — Portfolio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thea Arcadia — Python, C# &amp; automation</title>
+<meta name="description" content="Thea Arcadia — self-taught Python and C# developer. Discord bots, Unity games, and systems that work end to end: hand-written work and directed AI-assisted work, labelled as such.">
+<meta name="theme-color" content="#160F1D">
 <style>
-/* Material dark theme, matching the audiobook requests UI. */
-* { box-sizing: border-box; color-scheme: dark; }
-body { margin: 0; font-family: Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: #141218; color: #e6e0e9; line-height: 1.55; }
-a { color: #d0bcff; }
-a:hover { color: #e0d4ff; }
-.wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
-header { padding: 16px 0 8px; border-bottom: 1px solid #49454f; margin-bottom: 24px; }
-header h1 { font-size: 32px; margin: 0; font-weight: 500; }
-header p.lede { font-size: 17px; color: #cac4d0; margin: 8px 0 0; }
-header p.meta { font-size: 14px; color: #938f99; margin: 8px 0 0; }
-h2 { font-size: 22px; font-weight: 500; margin: 36px 0 12px; }
-h3 { font-size: 17px; font-weight: 500; margin: 0 0 6px; }
-p { margin: 0 0 12px; }
-.tag { display: inline-block; padding: 2px 10px; border-radius: 12px; background: #4a4458; color: #e6e0e9; font-size: 12px; margin: 0 6px 6px 0; }
-.tag.hand { background: #274d27; }
-.tag.directed { background: #4a3a1e; }
-.tag.team { background: #373a5e; }
-.card { background: #1e1b24; border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.5); padding: 20px 22px; margin: 0 0 16px; }
-.card p:last-child { margin-bottom: 0; }
-.card .stack { font-size: 13px; color: #cac4d0; }
-.card .note { font-size: 13px; color: #938f99; }
-ul { margin: 0 0 12px; padding-left: 22px; }
-li { margin-bottom: 4px; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 12px; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #49454f; vertical-align: top; }
-th { color: #cac4d0; font-weight: 600; }
-footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #49454f; font-size: 13px; color: #938f99; }
-footer p { margin-bottom: 8px; }
-@media (max-width: 600px) { header h1 { font-size: 26px; } .wrap { padding: 24px 16px 48px; } }
+:root{color-scheme:dark;--ink:#160F1D;--glow:#36203F;--panel:rgba(54,32,63,.5);--paper:#FAF3E6;--muted:#D0C2D3;--champ:#E7C68C;--gold:#d9b678;--thread:rgba(217,182,120,.5)}
+*{box-sizing:border-box}
+::selection{background:var(--gold);color:var(--ink)}
+html{scrollbar-color:var(--gold) var(--ink);scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(rgba(231,198,140,.13) .8px,transparent 1.3px) 0 0/24px 24px,radial-gradient(820px 460px at 12% -30px,rgba(54,32,63,.85),transparent 65%),radial-gradient(760px 520px at 88% 42%,rgba(54,32,63,.55),transparent 65%),radial-gradient(900px 560px at 50% 108%,rgba(54,32,63,.5),transparent 60%),var(--ink);color:var(--paper);font:17px/1.65 system-ui,'Segoe UI',sans-serif;overflow-wrap:anywhere}
+.skip{position:absolute;left:16px;top:-60px;z-index:10;background:var(--paper);color:var(--ink);padding:10px 18px;border-radius:30px;font-weight:650;text-decoration:none;transition:top .18s ease-out}
+.skip:focus{top:12px}
+a{color:var(--champ);text-underline-offset:4px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--champ);outline-offset:4px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:Georgia,'Palatino Linotype','Book Antiqua',serif;font-weight:500;text-wrap:balance}
+.layout{display:grid;grid-template-columns:38% 1fr;gap:6%;width:min(1180px,88%);margin:auto}
+header.intro{position:sticky;top:10vh;align-self:start;padding:9vh 0 48px}
+.fan{width:104px;display:block;margin-bottom:26px}
+h1{font-size:clamp(3rem,5.5vw,5rem);line-height:1.05;letter-spacing:-.01em}
+h1 em{color:var(--gold);font-style:italic}
+.role{margin-top:18px;font:600 .74rem/1.6 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.3em;color:var(--champ)}
+.lede{margin-top:18px;color:#efe3f0;font-size:1.06rem;max-width:38ch}
+nav.sections{margin-top:38px;display:flex;flex-direction:column}
+nav.sections a{display:flex;align-items:baseline;gap:14px;padding:8px 0;color:var(--muted);text-decoration:none;text-transform:uppercase;letter-spacing:.22em;font-size:.74rem;font-weight:600}
+nav.sections a:hover{color:var(--champ);text-decoration:none}
+nav.sections .rn{font-family:Georgia,serif;font-style:italic;text-transform:none;letter-spacing:0;font-size:.95rem;color:var(--gold);min-width:26px}
+.contact{margin-top:38px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.contact .gh{border:1px solid var(--gold);border-radius:30px;padding:9px 20px;color:var(--champ);text-decoration:none;font-size:.8rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.contact .gh:hover{background:rgba(217,182,120,.12)}
+.intro .note{margin-top:26px;font-size:.88rem;color:var(--muted);max-width:34ch}
+main{padding:9vh 0 30px;min-width:0}
+section{margin-bottom:88px;scroll-margin-top:24px}
+.label{font:600 .72rem/1.6 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.3em;color:var(--champ);margin-bottom:12px}
+h2{font-size:2rem;line-height:1.15;margin-bottom:14px}
+h2 em{color:var(--gold);font-style:italic}
+.intro-p{color:var(--muted);max-width:62ch;margin-bottom:8px}
+article{position:relative;padding:40px 0 8px;background:radial-gradient(circle at 0 0,var(--gold) 3.5px,transparent 4.5px) 0 0/9px 9px no-repeat,linear-gradient(90deg,var(--thread),rgba(217,182,120,.28) 55%,transparent) 0 0/100% 1px no-repeat}
+article:first-of-type{background:none;padding-top:26px}
+.feat-mark{position:absolute;top:-5px;left:0;width:9px;height:9px;background:var(--gold);transform:rotate(45deg)}
+article h3{font-size:1.55rem;line-height:1.2}
+article.featured h3{font-size:1.9rem}
+.sub,.stack,.note{font-size:.92rem;color:var(--muted)}
+.sub{margin-top:5px}
+.stack{margin-top:9px}
+article p{max-width:62ch}
+p+p,li+li,table,details{margin-top:14px}
+details{background:var(--panel);border:1px solid rgba(231,198,140,.35);border-radius:14px;padding:10px 18px 14px}
+details p{margin-top:10px}
+summary{cursor:pointer;color:var(--champ);font-weight:650;padding:8px 0}
+summary::marker{color:var(--gold)}
+summary:hover{text-decoration:underline}
+details[open] summary{margin-bottom:12px}
+table{width:100%;border-collapse:collapse;background:var(--panel);margin-bottom:16px;font-variant-numeric:tabular-nums;border-radius:12px;overflow:hidden}
+caption{text-align:left;padding-bottom:8px;font-weight:600}
+th,td{text-align:left;padding:12px;border-bottom:1px solid rgba(217,182,120,.22)}
+td strong,th small{display:block}
+td strong{font:500 1.75rem Georgia,serif;color:var(--champ)}
+th small{font-weight:400;color:var(--muted)}
+thead{color:var(--champ)}
+tbody tr+tr strong{color:var(--paper)}
+ul,ol{padding-left:1.25em}
+li::marker{color:var(--gold)}
+.bio p+p{margin-top:14px}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.tag{padding:5px 14px;border-radius:16px;font-size:.85rem;letter-spacing:.05em;border:1px solid rgba(231,198,140,.4);color:var(--champ)}
+.curve{width:100%;height:36px;display:block;margin:10px 0 26px}
+footer .fan{transform:scaleY(-1);margin:0 0 18px}
+footer p{color:var(--muted);font-size:.92rem;max-width:62ch}
+footer .top{display:inline-block;margin-top:18px}
+@media(max-width:900px){
+.layout{grid-template-columns:1fr;gap:0}
+header.intro{position:static;padding:44px 0 6px}
+main{padding:20px 0 30px}
+nav.sections{flex-direction:row;flex-wrap:wrap;gap:4px 22px;margin-top:26px}
+.contact{margin-top:26px}
+section{margin-bottom:64px}
+}
+@media(max-width:500px){
+body{font-size:16px}
+h1{font-size:clamp(2.7rem,13vw,4rem)}
+th,td{padding:8px 4px;font-size:.81rem}
+td strong{font-size:1.4rem}
+table{table-layout:fixed}
+th:first-child{width:40%}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.skip{transition:none}}
 </style>
 </head>
-<body>
-<div class="wrap">
-
-<header>
-  <h1>Thea</h1>
-  <p class="lede">Self-taught programmer. I build Discord bots and Unity games, and I like systems that work end to end: events in, state in a database, something useful out.</p>
-  <p class="meta">GitHub: <a href="https://github.com/theruvial">theruvial</a> &nbsp;·&nbsp; Python strongest, also C# / .NET and Unity &nbsp;·&nbsp; No degree, no professional software experience — all experience is personal projects plus a self-run homelab.</p>
+<body id="top">
+<a class="skip" href="#featured">Skip to content</a>
+<div class="layout">
+<header class="intro">
+<svg class="fan" viewBox="0 0 120 68" aria-hidden="true"><g stroke="#E7C68C" stroke-width="1.4" fill="none"><line x1="60" y1="62" x2="7.8" y2="48.0"/><line x1="60" y1="62" x2="26.8" y2="19.4"/><line x1="60" y1="62" x2="60.0" y2="8.0"/><line x1="60" y1="62" x2="93.2" y2="19.4"/><line x1="60" y1="62" x2="112.2" y2="48.0"/><path d="M6 62 A54 54 0 0 1 114 62"/><path d="M19 62 A41 41 0 0 1 101 62" opacity=".65"/></g><rect x="56.5" y="58.5" width="7" height="7" transform="rotate(45 60 62)" fill="#E7C68C"/></svg>
+<h1>Thea <em>Arcadia</em></h1>
+<p class="role">Python · C# · AI automation</p>
+<p class="lede">Self-taught programmer. I build Discord bots and Unity games, and I like systems that work end to end: events in, state in a database, something useful out.</p>
+<nav class="sections">
+<a href="#featured"><span class="rn">I.</span> Featured</a>
+<a href="#hand"><span class="rn">II.</span> Hand-written</a>
+<a href="#directed"><span class="rn">III.</span> Directed</a>
+<a href="#lab"><span class="rn">IV.</span> Homelab</a>
+<a href="#about"><span class="rn">V.</span> About</a>
+<a href="#toward"><span class="rn">VI.</span> Working toward</a>
+</nav>
+<div class="contact"><a class="gh" href="https://github.com/theruvial">GitHub ↗</a></div>
+<p class="note">Hand-written work and directed work, labelled as such — the distinction is the point.</p>
 </header>
-
-<section>
-  <h2>About</h2>
-  <p>About six years of shipped personal projects, 2019 to now. Strongest in Python; also C#/.NET and Unity, SQL, Git, PowerShell and bash, nginx and Linux server administration. Currently an Amazon delivery station associate (about a year); previously an automotive service technician — mechanical and electrical diagnostics and repair.</p>
-  <p>Every project below is backed by a commit audit of the default branch, checked 2026-11-11: <strong>685 commits authored by me across 16 projects</strong> (656 as Thea Arcadia, 29 under my older timmay237 identity — that identity has no GitHub login, so counting by login alone misses those 29). Astrabot was rebuilt as a public repo on 2026-11-11 with a rewritten, secret-free history; the old private history lives on as theruvial/Astrabot-old and isn't double-counted. Non-default branches were not counted.</p>
-  <p>
-    <span class="tag">Python</span><span class="tag">C# / .NET</span><span class="tag">Unity</span><span class="tag">SQL — PostgreSQL / SQLite</span><span class="tag">Git</span><span class="tag">discord.py / Discord.NET</span><span class="tag">async / event-driven</span><span class="tag">nginx</span><span class="tag">Proxmox / ZFS</span>
-  </p>
-  <p><strong>Strengths:</strong> end-to-end systems (bot + database + web UI + hosting), async and event-driven code, SQL, data-driven design, persistent debugging across bot, server and network layers. Privacy and security instincts: loopback-only APIs, fail-closed auth, secrets kept out of git (I rewrote Astrabot's history to remove earlier mistakes), HMAC webhook verification.</p>
-  <p><strong>Honest gaps:</strong> no CI yet — my tests (about 190 in Astrabot and about 50 in AstraThought) only run when I run them, and that is the biggest gap; no transactions/locking in the economy code; uneven null handling; no hardware, embedded or PLC code; no hands-on Microsoft 365 / Power Platform yet. I have not typed code myself since Rouge, about 18 months ago — the 2026 work below was directed by me, not typed by me.</p>
-</section>
-
-<section>
-  <h2>Hand-written work, 2019–2025</h2>
-  <p>Written by me, before AI assistance. This is the proof of ability — lead with it.</p>
-
-  <div class="card">
-    <h3>Astrabot — Discord bot, Python, 2019–2021</h3>
-    <p class="stack">Python · discord.py · PostgreSQL / SQLite · async, event-driven</p>
-    <p>Long-running personal Discord bot, shipped and run for years, still in active use and being extended in 2026. Append-only ledger economy — every movement of currency is recorded, and balances are worked out from the ledger rather than stored and overwritten. A window-function CTE in roles.py — non-trivial SQL, written by hand. <strong>123 of 128 commits</strong> on the default branch (as of 2026-11-11) are mine: 39 hand-written pre-AI (2019–2021, last one 2021-04-18) and 84 directed AI-era commits from 2026-10-22 on. The other 5 are Steven Gin (3) and Justin Wong (2).</p>
-    <p><a href="https://github.com/theruvial/Astrabot">github.com/theruvial/Astrabot</a> — public, rebuilt 2026-11-11 with a rewritten, secret-free history. The old private history is kept as theruvial/Astrabot-old.</p>
-  </div>
-
-  <div class="card">
-    <h3>theaBot — Discord bot, C#, 2022</h3>
-    <p class="stack">C# · Discord.NET · PostgreSQL</p>
-    <p>Rebuilt Astrabot's features in .NET, back when discord.py's future was kind of up in the air. Dependency-injection bootstrap and a points/economy system. All <strong>11 of 11 commits</strong> are mine. Known flaw, disclosed: SQL string interpolation in Points.cs — values are system-generated so the risk is latent, not live — plus a MAX() NULL crash. Fixing that is first on my improvement plan.</p>
-    <p><a href="https://github.com/theruvial/theaBot">github.com/theruvial/theaBot</a></p>
-  </div>
-
-  <div class="card">
-    <h3>FTL combat system — Unity, C#, 2019</h3>
-    <p class="stack">C# · Unity · ScriptableObjects</p>
-    <p>ScriptableObject-based weapon system for a Faster Than Light-style combat prototype. <strong>27 of 31 commits</strong> are mine, all from 2019 under my old timmay237 identity.</p>
-    <p class="note">Private, archived repo — described here, code not linked.</p>
-  </div>
-
-  <div class="card">
-    <h3>Rouge — Unity game, 2023–2025</h3>
-    <p class="stack">C# · Unity</p>
-    <p>UI systems and trait/character systems for a team game project. <strong>381 commits — 24% of the repo</strong> — are mine, alongside Justin Wong (430), Aydin Ngo (380) and Steven Gin (115). <strong>Work in progress, not finished or shipped.</strong></p>
-    <p class="note">Team repo (SteveGinGames/Rouge) — my contribution only; this was the last code I wrote myself.</p>
-  </div>
-
-  <div class="card">
-    <h3>subscriptionParser — Python, 2023</h3>
-    <p class="stack">Python</p>
-    <p>Small script that transfers YouTube subscriptions from one account to another. All <strong>8 of 8 commits</strong> are mine.</p>
-    <p><a href="https://github.com/theruvial/subscriptionParser">github.com/theruvial/subscriptionParser</a></p>
-  </div>
-</section>
-
-<section>
-  <h2>Directed work, 2026</h2>
-  <p>I directed and designed this work and can explain every design decision, but the code was largely AI-generated under my direction, not typed by me. Presented as directed work, never as sole authorship.</p>
-
-  <div class="card">
-    <h3>AstraThought — local AI task classifier</h3>
-    <p class="stack">Python · SetFit (all-MiniLM-L6-v2) · PyTorch · runs locally on a GTX 1070 host</p>
+<main>
+<section id="featured">
+<p class="label">Start here</p>
+<h2>Selected <em>work</em></h2>
+<article class="featured" id="astrabot"><span class="feat-mark"></span>
+<div><h3>Astrabot</h3><p class="sub">Discord bot, Python, 2019–2021</p>
+</div>
+<div><p class="stack">Python · discord.py · PostgreSQL / SQLite · async, event-driven</p>
+    <p>Long-running personal Discord bot, shipped and run for years, still in active use and being extended in 2026. Append-only ledger economy — every movement of currency is recorded, and balances are worked out from the ledger rather than stored and overwritten. A window-function CTE in roles.py — non-trivial SQL, written by hand.</p><details><summary>Commit breakdown and contributors</summary><p><strong>123 of 128 commits</strong> on the default branch (as of 2026-11-11) are mine: 39 hand-written pre-AI (2019–2021, last one 2021-04-18) and 84 directed AI-era commits from 2026-10-22 on. The other 5 are Steven Gin (3) and Justin Wong (2).</p></details>
+    <p><a href="https://github.com/theruvial/Astrabot">github.com/theruvial/Astrabot</a> — public, rebuilt 2026-11-11 with a rewritten, secret-free history. The old private history is kept as theruvial/Astrabot-old.</p></div>
+</article>
+<article class="featured" id="classifier"><span class="feat-mark"></span>
+<div><h3>AstraThought</h3><p class="sub">local AI task classifier</p>
+</div>
+<div><p class="stack">Python · SetFit (all-MiniLM-L6-v2) · PyTorch · runs locally on a GTX 1070 host</p>
     <p>Small local classifier that decides whether a Discord message is a task. <strong>I trained the model myself.</strong> All <strong>33 of 33 commits</strong> in the repo are mine. Training data: 1,911 hand-labelled rows plus 1,000 synthetic rows; retraining is batched at 50 new human labels. Runs as a loopback-only service; a Discord cog posts triage embeds with approve/disagree buttons, and rulings feed back as training labels.</p>
-    <p>Final figures, both at the 0.5 line:</p>
     <table>
-      <tr><th>Test set</th><th>Pieces</th><th>Precision</th><th>Recall</th></tr>
-      <tr><td>Real #astra-feedback (human rulings)</td><td>60</td><td>98% (46 of 47)</td><td>92% (46 of 50)</td></tr>
-      <tr><td>Stress set (reviewed by me)</td><td>100</td><td>94% (51 of 54)</td><td>98% (51 of 52)</td></tr>
-    </table>
+<caption>Final results at a 0.5 threshold</caption>
+<thead><tr><th scope="col">Test set</th><th scope="col">Precision</th><th scope="col">Recall</th></tr></thead>
+<tbody>
+<tr><th scope="row">60 real messages<small>#astra-feedback · human rulings</small></th><td><strong>98%</strong>46 of 47</td><td><strong>92%</strong>46 of 50</td></tr>
+<tr><th scope="row">100 stress cases<small>AI-written · reviewed by me</small></th><td><strong>94%</strong>51 of 54</td><td><strong>98%</strong>51 of 52</td></tr>
+</tbody></table>
     <p>The real set is the headline — 60 messages from the channel with human rulings. The stress set is 100 AI-written rows I reviewed, a harder test of what the model rejects. Earlier held-out test (test.jsonl, 86 rows, model v2): 77% precision / 93% recall.</p>
-    <p><a href="https://github.com/theruvial/AstraThought">github.com/theruvial/AstraThought</a> — public: code, tests and docs. The training data and the model stay on my machine because they come from real team messages.</p>
-  </div>
-
-  <div class="card">
-    <h3>Aboard the Astra Remake — mechanics wiki + backend</h3>
-    <p class="stack">Python (stdlib-only HTTP server) · HTML · GitHub webhooks (HMAC)</p>
-    <p>19-page mechanics wiki for a Unity co-op remake (SteveGinGames/Aboard-the-Astra---Remake, private; I am an admin). My <strong>64 commits (7.8% of the repo)</strong> cover the wiki site and design docs; the wiki branch has since been merged into main. Backend: Astrabot-only API via shared-secret header, fail-closed (no key = 503), bound to loopback; GitHub webhook with HMAC signature check; tasks API with JSON storage. Astrabot's /wiki cog fetches the fresh page from the backend, falling back to a bundled copy.</p>
-    <p class="note">The standalone wiki-site repo is no longer public, so there is no link here.</p>
-  </div>
-
-  <div class="card">
-    <h3>Audiobook requests system — Discord cog + web UI</h3>
-    <p class="stack">Python · discord.py · SQLite · Material dark web UI · SMTP email</p>
-    <p>Discord cog plus a web UI for requesting audiobooks, with Fulfill / Reject / Request Fulfilled buttons. Notifications migrated from SMS to email (users keyed by email). Admin dashboard restricted to my account, including an admin-only email-a-user feature.</p>
-    <p class="note">Runs on the bot host; UI served by Astrabot, like this site.</p>
-  </div>
-
-  <div class="card">
-    <h3>absLogin — Audiobookshelf signup backend</h3>
-    <p class="stack">Python · Audiobookshelf API</p>
-    <p>Signup service for my Audiobookshelf instance: creates users with scoped permissions, plus a password-change page. Runs on the bot host behind nginx. All <strong>9 of 9 commits</strong> are mine.</p>
-    <p class="note">Private repo — described here, code not linked.</p>
-  </div>
-
-  <div class="card">
-    <h3>Astrabot operations</h3>
-    <p class="stack">Python · PowerShell / batch</p>
-    <p>Crash tracking with auto-restart, self-update watcher (polls git, reloads changed cogs), decisions panel for classifier rulings, per-guild command scoping.</p>
-  </div>
-
-  <div class="card">
-    <h3>Torrent mover</h3>
-    <p class="stack">Python · system tray</p>
-    <p>Small laptop app: watches Downloads for .torrent files and moves them to the Transmission folder.</p>
-  </div>
-
-  <div class="card">
-    <h3>Smaller utilities</h3>
-    <p class="stack">Python · Shell</p>
-    <p><strong>systemBackup</strong> — config restoration script, 5 of 5 commits mine. <strong>dotfiles</strong> — my shell/dotfile configs, 5 of 5 commits mine. <strong>Arcadium</strong> — one initial check-in commit, barely started.</p>
-    <p class="note">Left out on purpose: Android-Auto-Efficiency (empty repo, no commits by anyone) and astra-web (only 2 of its 11 commits are mine — the rest are Asbjørn Faurholt's).</p>
-  </div>
+    <p><a href="https://github.com/theruvial/AstraThought">github.com/theruvial/AstraThought</a> — public: code, tests and docs. The training data and the model stay on my machine because they come from real team messages.</p></div>
+</article>
 </section>
+<section id="hand">
+<p class="label">2019–2025</p>
+<h2>Hand-written <em>work</em></h2>
+<p class="intro-p">I wrote this code myself, before AI assistance. Astrabot’s later AI-assisted commits are counted separately.</p>
+<article>
+<div><h3>theaBot</h3><p class="sub">Discord bot, C#, 2022</p>
+</div>
+<div><p class="stack">C# · Discord.NET · PostgreSQL</p>
+    <p>Rebuilt Astrabot's features in .NET, back when discord.py's future was kind of up in the air. Dependency-injection bootstrap and a points/economy system. All <strong>11 of 11 commits</strong> are mine. Known flaw, disclosed: SQL string interpolation in Points.cs — values are system-generated so the risk is latent, not live — plus a MAX() NULL crash. Fixing that is first on my improvement plan.</p>
+    <p><a href="https://github.com/theruvial/theaBot">github.com/theruvial/theaBot</a></p></div>
+</article><article>
+<div><h3>FTL combat system</h3><p class="sub">Unity, C#, 2019</p>
+</div>
+<div><p class="stack">C# · Unity · ScriptableObjects</p>
+    <p>ScriptableObject-based weapon system for a Faster Than Light-style combat prototype. <strong>27 of 31 commits</strong> are mine, all from 2019 under my old timmay237 identity.</p>
+    <p class="note">Private, archived repo — described here, code not linked.</p></div>
+</article><article>
+<div><h3>Rouge</h3><p class="sub">Unity game, 2023–2025</p>
+</div>
+<div><p class="stack">C# · Unity</p>
+    <p>UI systems and trait/character systems for a team game project. <strong>381 commits — 24% of the repo</strong> — are mine, alongside Justin Wong (430), Aydin Ngo (380) and Steven Gin (115). <strong>Work in progress, not finished or shipped.</strong></p>
+    <p class="note">Team repo (SteveGinGames/Rouge) — my contribution only; this was the last code I wrote myself.</p></div>
+</article><article>
+<div><h3>subscriptionParser</h3><p class="sub">Python, 2023</p>
+</div>
+<div><p class="stack">Python</p>
+    <p>Small script that transfers YouTube subscriptions from one account to another. All <strong>8 of 8 commits</strong> are mine.</p>
+    <p><a href="https://github.com/theruvial/subscriptionParser">github.com/theruvial/subscriptionParser</a></p></div>
+</article>
+</section>
+<section id="directed">
+<p class="label">2026 · AI-assisted</p>
+<h2>Directed <em>work</em></h2>
+<p class="intro-p">I directed and designed this work and can explain every design decision, but the code was largely AI-generated under my direction, not typed by me. Presented as directed work, never as sole authorship.</p>
+<article>
+<div><h3>GolurkChat</h3><p class="sub">local-AI agent (Discord bot + web app), 2026</p>
+</div>
+<div><p class="stack">Python · LangGraph · Ollama (local models) · discord.py · Gradio · Docker sandbox</p>
+    <p>My fork of LangChat, a custom-built AI agent that runs against local models through Ollama — no cloud API needed. ReAct agent with a Gradio web UI and a Discord bot front end, with file, web-search, RAG and memory tools. It also has D&amp;D 5e and Dungeon World DM tooling, a DM Assistant mode (human DM plus agent assistant, GM-only secrets, backchannel, NPC threads), and a Discord voice session scribe built on Whisper.</p>
+    <details><summary>My contributions and test results</summary><p>My contributions so far: project workspaces (work in a project's .langchat worktree, one branch per change, with a Merge / Open PR / Not yet prompt), an action reviewer that asks before risky tool calls run, pre-deploy backups in the supervisor, git tooling that reports failures instead of answering from the wrong folder, an Android SDK sandbox image, and bounds on coder runs so small repairs don't get slowed down by delegation. Full test suite: <strong>3,525 passing</strong> (Dec 2026). Upstream is still active — its newest PRs aren't pulled into my fork yet.</p></details>
+    <p class="note">Private repo — described here, code not linked. Forked from egamI-rorriM/LangChat (Justin's fork), not LangChat/langchat.</p></div>
+</article><article>
+<div><h3>Aboard the Astra Remake</h3><p class="sub">mechanics wiki + backend</p>
+</div>
+<div><p class="stack">Python (stdlib-only HTTP server) · HTML · GitHub webhooks (HMAC)</p>
+    <p>19-page mechanics wiki for a Unity co-op remake (SteveGinGames/Aboard-the-Astra---Remake, private; I am an admin). My <strong>64 commits (7.8% of the repo)</strong> cover the wiki site and design docs; the wiki branch has since been merged into main. Backend: Astrabot-only API via shared-secret header, fail-closed (no key = 503), bound to loopback; GitHub webhook with HMAC signature check; tasks API with JSON storage. Astrabot's /wiki cog fetches the fresh page from the backend, falling back to a bundled copy.</p>
+    <p class="note">The standalone wiki-site repo is no longer public, so there is no link here.</p></div>
+</article><article>
+<div><h3>Audiobook requests system</h3><p class="sub">Discord cog + web UI</p>
+</div>
+<div><p class="stack">Python · discord.py · SQLite · Material dark web UI · SMTP email</p>
+    <p>Discord cog plus a web UI for requesting audiobooks, with Fulfill / Reject / Request Fulfilled buttons. Notifications migrated from SMS to email (users keyed by email). Admin dashboard restricted to my account, including an admin-only email-a-user feature.</p>
+    <p class="note">Runs on the bot host; UI served by Astrabot, like this site.</p></div>
+</article><article>
+<div><h3>absLogin</h3><p class="sub">Audiobookshelf signup backend</p>
+</div>
+<div><p class="stack">Python · Audiobookshelf API</p>
+    <p>Signup service for my Audiobookshelf instance: creates users with scoped permissions, plus a password-change page. Runs on the bot host behind nginx. All <strong>9 of 9 commits</strong> are mine.</p>
+    <p class="note">Private repo — described here, code not linked.</p></div>
+</article><article>
+<div><h3>Astrabot operations</h3>
+</div>
+<div><p class="stack">Python · PowerShell / batch</p>
+    <p>Crash tracking with auto-restart, self-update watcher (polls git, reloads changed cogs), decisions panel for classifier rulings, per-guild command scoping.</p></div>
+</article><article>
+<div><h3>Torrent mover</h3>
+</div>
+<div><p class="stack">Python · system tray</p>
+    <p>Small laptop app: watches Downloads for .torrent files and moves them to the Transmission folder.</p></div>
+</article><article>
+<div><h3>Smaller utilities</h3>
+</div>
+<div><p class="stack">Python · Shell</p>
+    <p><strong>systemBackup</strong> — config restoration script, 5 of 5 commits mine. <strong>dotfiles</strong> — my shell/dotfile configs, 5 of 5 commits mine. <strong>Arcadium</strong> — one initial check-in commit, barely started.</p>
+    <p class="note">Left out on purpose: Android-Auto-Efficiency (empty repo, no commits by anyone) and astra-web (only 2 of its 11 commits are mine — the rest are Asbjørn Faurholt's).</p></div>
+</article>
+</section>
+<section id="lab">
+<p class="label">Infrastructure</p>
+<h2>Infrastructure — self-run homelab</h2>
 
-<section>
-  <h2>Infrastructure — self-run homelab</h2>
-  <p>Counts as direct infrastructure experience:</p>
+  <div class="bio"><p>Counts as direct infrastructure experience:</p>
   <ul>
     <li><strong>Proxmox VE 9.2</strong>, single node: TrueNAS VM and Ubuntu server VM, ZFS storage, host-side zvol snapshots. I did the 8 → 9 major upgrade myself, including repo repair and verification.</li>
     <li><strong>Raspberry Pi</strong> running Pi-hole + Unbound as the DNS server for my home network.</li>
     <li><strong>nginx reverse proxy</strong> with Let's Encrypt for multiple subdomains (Audiobookshelf, Jellyfin, signup, requests UI); I know the certbot ordering rule (HTTP block first, then certbot adds HTTPS).</li>
     <li><strong>Backups:</strong> config-only by design; I understand the trade-off and the single-disk, no-redundancy constraint.</li>
   </ul>
+</div>
 </section>
+<section id="about">
+<p class="label">Background</p>
+<h2>About <em>me</em></h2>
 
-<section>
-  <h2>What I am working toward</h2>
-  <p>Improvement plan, in order: (1) fix the SQL string interpolation in theaBot Points.cs; (2) add a CI workflow that runs the existing tests on every push; (3) make one economy operation atomic; (4) build a small ASP.NET Core Web API + EF Core project; (5) hygiene sweep and profile framing.</p>
+<div class="bio">
+<p>I work mainly in Python, also C# / .NET and Unity. No degree, no professional software experience — all experience is personal projects plus a self-run homelab.</p>
+
+  <p>About six years of shipped personal projects, 2019 to now. Working mainly in Python; also C#/.NET and Unity, SQL, Git, PowerShell and bash, nginx and Linux server administration. Currently an Amazon delivery station associate (about a year); previously an automotive service technician — mechanical and electrical diagnostics and repair.</p>
+  
+  <p class="tags">
+    <span class="tag">Python</span><span class="tag">C# / .NET</span><span class="tag">Unity</span><span class="tag">SQL — PostgreSQL / SQLite</span><span class="tag">Git</span><span class="tag">discord.py / Discord.NET</span><span class="tag">async / event-driven</span><span class="tag">nginx</span><span class="tag">Proxmox / ZFS</span>
+  </p>
+  <p><strong>Strengths:</strong> end-to-end systems (bot + database + web UI + hosting), async and event-driven code, SQL, data-driven design, persistent debugging across bot, server and network layers. Privacy and security instincts: loopback-only APIs, fail-closed auth, secrets kept out of git (I rewrote Astrabot's history to remove earlier mistakes), HMAC webhook verification.</p>
+  <p><strong>Honest gaps:</strong> no CI yet — my tests (about 190 in Astrabot and about 50 in AstraThought) only run when I run them, and that is the biggest gap; no transactions/locking in the economy code; uneven null handling; no hardware, embedded or PLC code; no hands-on Microsoft 365 / Power Platform yet. I have not typed code myself since Rouge, about 18 months ago — the 2026 work above was directed by me, not typed by me.</p>
+<details><summary>Commit audit · 685 commits across 16 projects</summary><p>My project count is backed by a commit audit of the default branch, checked 2026-11-11: <strong>685 commits authored by me across 16 projects</strong> (656 as Thea Arcadia, 29 under my older timmay237 identity — that identity has no GitHub login, so counting by login alone misses those 29). Astrabot was rebuilt as a public repo on 2026-11-11 with a rewritten, secret-free history; the old private history lives on as theruvial/Astrabot-old and isn't double-counted. Non-default branches were not counted. GolurkChat, in the directed section above, is a 17th project added since that audit — a fork, so its upstream history isn't mine and isn't counted here.</p></details></div>
+</section>
+<section id="toward">
+<p class="label">Next</p>
+<h2>What I am working toward</h2>
+
+  <div class="bio"><p>Improvement plan, in order: (1) fix the SQL string interpolation in theaBot Points.cs; (2) add a CI workflow that runs the existing tests on every push; (3) make one economy operation atomic; (4) build a small ASP.NET Core Web API + EF Core project; (5) hygiene sweep and profile framing.</p>
   <p>Best-fit target: Junior AI and Automation Engineer — my automation, API and classifier work maps directly; the gap to close is Microsoft 365 / Power Platform, via a documented Zapier automation and a Power Automate flow in a free M365 dev tenant.</p>
+</div>
 </section>
-
 <footer>
+<svg class="curve" viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 Q 300 -14 600 30" fill="none" stroke="#E7C68C" stroke-width="1.2" opacity=".55"/></svg>
+<svg class="fan" viewBox="0 0 120 68" aria-hidden="true"><g stroke="#E7C68C" stroke-width="1.4" fill="none"><line x1="60" y1="62" x2="7.8" y2="48.0"/><line x1="60" y1="62" x2="26.8" y2="19.4"/><line x1="60" y1="62" x2="60.0" y2="8.0"/><line x1="60" y1="62" x2="93.2" y2="19.4"/><line x1="60" y1="62" x2="112.2" y2="48.0"/><path d="M6 62 A54 54 0 0 1 114 62"/><path d="M19 62 A41 41 0 0 1 101 62" opacity=".65"/></g><rect x="56.5" y="58.5" width="7" height="7" transform="rotate(45 60 62)" fill="#E7C68C"/></svg>
+
   <p>How to read this site: projects marked hand-written were written by me; projects marked directed were designed and directed by me with AI-generated code under my direction. Only work with commits authored by me (theruvial, and the older timmay237) is shown, with counts from a default-branch commit audit checked 2026-11-11. Private repos are described, not linked. Rouge is a work in progress, not a finished game. No degree and no professional software experience are claimed.</p>
   <p>Served by Astrabot from the bot host — the same pattern as the audiobook requests UI — behind nginx at theruvial.com.</p>
+<p><a href="#top">Back to top ↑</a></p>
+<a class="top" href="#top">Back to top ↑</a>
 </footer>
-
+</main>
 </div>
 </body>
 </html>
